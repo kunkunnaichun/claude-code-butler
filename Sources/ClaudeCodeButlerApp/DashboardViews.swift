@@ -35,18 +35,6 @@ struct MainDashboardView: View {
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.95))
                         Spacer()
-                        if viewModel.activeSafeguards == nil {
-                            Picker("管理端", selection: Binding(
-                                get: { viewModel.desktopSelected },
-                                set: { viewModel.preferences.useDesktop = $0; viewModel.savePreferences() }
-                            )) {
-                                Text("终端").tag(false)
-                                Text("桌面").tag(true)
-                            }
-                            .labelsHidden().pickerStyle(.segmented).controlSize(.small)
-                            .frame(width: 124)
-                            .disabled(viewModel.switchingDesktop || viewModel.showSettings)
-                        }
                         if let release = viewModel.availableUpdate {
                             updateBadge(release: release)
                                 .frame(maxWidth: 115, alignment: .trailing)
@@ -242,6 +230,41 @@ struct MainDashboardView: View {
         }
     }
 
+    private var clientSwitch: some View {
+        HStack(spacing: 0) {
+            ForEach([false, true], id: \.self) { desktop in
+                let selected = viewModel.desktopSelected == desktop
+                Button {
+                    guard !selected else { return }
+                    viewModel.preferences.useDesktop = desktop
+                    viewModel.savePreferences()
+                } label: {
+                    Text(desktop ? "桌面" : "终端")
+                        .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(.white.opacity(selected ? 1 : 0.8))
+                        .shadow(color: .black.opacity(0.45), radius: 1)
+                        .frame(width: 50, height: 24)
+                        .contentShape(Capsule())
+                        .background {
+                            if selected {
+                                Capsule().fill(.clear)
+                                    .glassEffect(.regular.tint(.white.opacity(0.15)).interactive(), in: .capsule)
+                                    .glassEffectID("client-selection", in: settingsDockNS)
+                                    .glassEffectTransition(.matchedGeometry)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(1)
+        .background(.black.opacity(0.30), in: Capsule())
+        .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: viewModel.desktopSelected)
+        .disabled(viewModel.switchingDesktop || viewModel.showSettings)
+    }
+
     /// Shared GlassEffectContainer holding the tinted merged Settings panel and the circular trigger/× button
     /// as direct siblings with zero manual Bezier paths or hard stroke overlays.
     private var settingsGlassDock: some View {
@@ -282,6 +305,7 @@ struct MainDashboardView: View {
 
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
+                    clientSwitch
                     Button {
                         viewModel.showSettings.toggle()
                     } label: {
