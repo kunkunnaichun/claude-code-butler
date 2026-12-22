@@ -6,7 +6,11 @@
 
 [下载最新版](https://github.com/kunkunnaichun/claude-code-butler/releases/latest) · [安装与验签](#下载与安装)
 
-适用于 Apple Silicon 和 macOS 26 及以上版本。此项目为独立开发的非官方工具。仓库处于私有状态时，下载需要 GitHub 访问权限，应用从 v0.1.1 起会在匿名查询返回 403 或 404 时尝试使用本机已登录的 GitHub CLI 查询本仓库的最新版本。浏览器下载私有附件也需登录有权限的 GitHub 账号。
+适用于 Apple Silicon 和 macOS 26 及以上版本。此项目为独立开发的非官方工具。公开版本可直接下载，无需 GitHub 账户或 GitHub CLI。
+
+## v0.1.3 · 本地安装预览
+
+首次安装使用 DMG，应用内更新继续使用已签名的 ZIP。缺少 Claude Code 时，可以直接查看官方安装指南，安装后重新检测。
 
 ## v0.1.2 · 自动更新
 
@@ -14,7 +18,7 @@
 
 如希望自行选择安装时间，请在设置中关闭自动检查并安装，使用「检查更新」和「更新并重启」。公告可跳过当前版本。v0.1.1 及更早的已发布版本需要先手动安装一次 v0.1.2。
 
-私有仓库需要 GitHub CLI 已登录且具有读取权限。请将应用放在可写目录中，例如 ~/Applications。更新器先验证 SHA-256、Ed25519、包标识、版本、macOS 代码签名和启动自检，再原子交换应用目录。如果新版未在 20 秒内发回启动确认，更新器会尝试恢复旧版。网络或验签失败时保留现有版本，可点标题栏按钮查看原因。应用仍为 ad-hoc 签名，未经过 Apple 公证。
+请将应用放在可写目录中，例如 ~/Applications。更新器先验证 SHA-256、Ed25519、包标识、版本、macOS 代码签名和启动自检，再原子交换应用目录。如果新版未在 20 秒内发回启动确认，更新器会尝试恢复旧版。网络或验签失败时保留现有版本，可点标题栏按钮查看原因。应用仍为 ad-hoc 签名，未经过 Apple 公证。
 
 ## 四款像素图标
 
@@ -61,15 +65,29 @@ bash scripts/build.sh # 编译并生成 dist/Claude Code 管家.app
 
 ## 下载与安装
 
-在 Apple Silicon、macOS 26 或更高版本上使用。下载同一版本的 ZIP、`.zip.sha256` 和 `.zip.sig`，放在同一目录。以下示例在可信源码目录执行，需要 Swift 工具链。
+1. 在[发布页](https://github.com/kunkunnaichun/claude-code-butler/releases/latest)的 Assets 中选扩展名为 `.dmg` 的文件。如果该版本只有 ZIP，请解压应用后拖到「应用程序」。不要下载 Source code。
+2. 双击 DMG，将左侧的小螃蟹拖到右侧的「应用程序」文件夹。已安装的用户请先退出旧版。没有系统目录写入权限时，可以拖到个人目录中的 Applications 文件夹。
+3. 从「应用程序」打开管家，推出安装盘。点击桌面上的胶囊展开面板。
+
+![安装盘布局](Artwork/Installer.png)
+
+### 如果 macOS 提示无法验证开发者
+
+本应用使用 ad-hoc 签名，尚未通过 Apple 公证。请先确认文件来自本项目的发布页。确认来源可信且校验通过后，如系统提供「仍要打开」，可在「系统设置 → 隐私与安全性」查看该选项。若系统报告恶意软件、文件损坏或验签失败，请停止安装。参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
+
+### 可选的独立验签
+
+将同一版本的安装包、同名 `.sha256` 和 `.sig` 放在同一目录。以下示例在可信源码目录执行，需 Swift 工具链。ZIP 的验证方式相同。
 
 ```bash
-archive=~/Downloads/ClaudeCodeButler-0.1.2-arm64.zip
+archive=~/Downloads/ClaudeCodeButler-0.1.3-arm64.dmg
 (cd "$(dirname "$archive")" && shasum -a 256 -c "$(basename "$archive").sha256") &&
 swift scripts/verify.swift "$archive"
 ```
 
-两项均显示 OK 后再解压。退出旧版，将「Claude Code 管家.app」拖入「应用程序」并打开。当前应用使用 ad-hoc 签名，未经 Apple 公证，Gatekeeper 可能阻止从网络下载的副本运行。Ed25519 验证 ZIP 的来源，不能替代 Apple 公证。通过浏览器手动下载请独立验签，应用内更新会自动验签。
+### 第一次使用
+
+如果未检测到 Claude Code，请打开[官方安装指南](https://code.claude.com/docs/zh-CN/setup)，完成后点击「重新检测」。
 
 首次打开无需配置密钥即可查看胶囊和内置模型。没有可发现的线路时，打开线路面板按提示导入。启动会话需要已安装的 Claude Code 和可用凭据，首次控制 Terminal 时 macOS 可能请求自动化权限。应用可在进程内使用已安装的 Claude 桌面端字体，缺少时回退到系统字体和苹方，安装包不含字体文件。
 
@@ -77,7 +95,16 @@ swift scripts/verify.swift "$archive"
 
 运行 `bash scripts/release.sh`，需要 Python 3、Swift 和 macOS 系统工具。脚本检查源码和应用内常见敏感字符串、限制包内文件、运行测试、编译 Release、签名并校验。解压后在临时空目录初始化视图模型，检查内置模型、默认选择、空线路和版本一致性。此项自检不操作真实账户，也不覆盖图形窗口和系统授权弹窗。
 
-输出位于 `dist/release/`。如需分发，仅取同一版本的 ZIP、SHA-256 文件和原始 64 字节 Ed25519 签名。脚本不会上传文件或更改仓库可见性。发布新版本前同步修改 AppConfig.swift 和 build.sh 中的版本、构建号，GitHub Release 标签使用对应的 vX.Y.Z。
+在发布脚本完成后，可以从同一个已签名 ZIP 构建安装盘。
+
+```bash
+python3 -m venv /tmp/butler-installer
+source /tmp/butler-installer/bin/activate
+python3 -m pip install -r scripts/installer/requirements.txt
+bash scripts/installer/build-dmg.sh
+```
+
+输出位于 `dist/release/`。分发时上传同一版本的 DMG、ZIP 及各自的 SHA-256 文件和 Ed25519 签名，保留 ZIP 供应用自动更新。脚本不会上传文件或更改仓库可见性。发布新版本前同步修改 AppConfig.swift 和 build.sh 中的版本、构建号，GitHub Release 标签使用对应的 vX.Y.Z。
 
 私钥默认位于 `~/.config/claude-code-butler-release/ed25519.key`，权限为 600。请单独加密备份，切勿提交或分发。也可用 BUTLER_SIGNING_KEY 指向同一私钥。密钥丢失或不匹配时发版会停止。独立分支首次建立自己的签名身份时，用下列命令生成新密钥，将输出公钥同步到 AppConfig.swift 和 scripts/verify.swift，并通过可信渠道告知用户。
 

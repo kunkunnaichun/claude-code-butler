@@ -6,6 +6,19 @@ enum ClaudeCodeButlerMain {
     @MainActor static func main() throws {
         if try ReleaseChecks.run(CommandLine.arguments) { return }
         let app = NSApplication.shared
+        let bundle = Bundle.main.bundleURL
+        if bundle.path.hasPrefix("/Volumes/"),
+           (try? bundle.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly) == true {
+            app.setActivationPolicy(.accessory)
+            app.activate()
+            let alert = NSAlert()
+            alert.messageText = "请先把管家拖入「应用程序」"
+            alert.informativeText = "当前安装盘是只读的。请将左侧的管家拖到右侧文件夹，再从「应用程序」中打开。"
+            alert.addButton(withTitle: "返回安装盘")
+            alert.runModal()
+            NSWorkspace.shared.activateFileViewerSelecting([bundle])
+            return
+        }
         let delegate = AppDelegate()
         app.delegate = delegate
         app.setActivationPolicy(.accessory)

@@ -640,6 +640,7 @@ private struct RoutesDashboardCard: View {
     @State private var showModelPicker = false
     @State private var isImporting = false
     @State private var importSeparated = false
+    @State private var checkedCLI = false
 
     private let theme = ThemePalette.default
 
@@ -810,28 +811,54 @@ private struct RoutesDashboardCard: View {
                         .font(FontPalette.sans(size: 12.5)).foregroundStyle(theme.secondaryText)
                 }
             } else {
-                Text("还没有接入任何 Claude Code 路线")
-                    .font(FontPalette.serif(size: 14, display: false, medium: true))
+                let missingCLI = viewModel.claudeExecutablePath == nil
+                Text(missingCLI ? "先安装 Claude Code，再接入线路" : "Claude Code 已就绪，导入第一条线路")
+                    .font(FontPalette.serif(size: 15, display: false, medium: true))
                     .foregroundStyle(theme.primaryText)
-                Text("直接粘贴接口地址与 API Key（支持 JSON / export / curl），密钥将安全保存到 macOS Keychain。")
-                    .font(FontPalette.sans(size: 11.5)).foregroundStyle(theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Button { isImporting = true } label: {
-                        Label("导入第一条路线", systemImage: "plus")
-                            .font(FontPalette.sans(size: 12, medium: true))
-                            .foregroundStyle(theme.primaryText)
-                            .padding(.horizontal, 12).padding(.vertical, 5)
+                if missingCLI {
+                    Text("未找到 claude 命令。请按官方说明安装，完成后点击「重新检测」。")
+                        .font(FontPalette.sans(size: 12))
+                        .foregroundStyle(theme.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        Button {
+                            if let url = URL(string: "https://code.claude.com/docs/zh-CN/setup") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } label: {
+                            Label("查看官方安装指南", systemImage: "arrow.up.right.square")
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                        }
+                        .buttonStyle(ButlerGlassActionStyle(highlight: true))
+                        Button {
+                            viewModel.claudeExecutablePath = ClaudeLauncher.findExecutable()
+                            checkedCLI = true
+                        } label: {
+                            Label("重新检测", systemImage: "arrow.clockwise")
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                        }
+                        .buttonStyle(ButlerGlassActionStyle(highlight: false))
                     }
-                    .buttonStyle(ButlerGlassActionStyle(highlight: true))
-                    .elasticPull()
-
-                    if viewModel.claudeExecutablePath == nil {
-                        Text("提示：未检测到 claude CLI")
-                            .font(FontPalette.mono(size: 10.5))
-                            .foregroundStyle(theme.terracotta)
+                    .font(FontPalette.sans(size: 12, medium: true))
+                    .foregroundStyle(theme.primaryText)
+                    if checkedCLI {
+                        Text("仍未找到。请在终端运行 claude --version 确认安装，或先导入线路。")
+                            .font(.caption).foregroundStyle(theme.primaryText)
                     }
+                    Divider()
                 }
+                Text("粘贴服务商提供的接口地址与 API Key，支持 JSON、export 或 curl。密钥存入本机钥匙串。")
+                    .font(FontPalette.sans(size: 12))
+                    .foregroundStyle(theme.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { isImporting = true } label: {
+                    Label(missingCLI ? "先导入线路" : "导入第一条线路", systemImage: "plus")
+                        .font(FontPalette.sans(size: 12, medium: true))
+                        .foregroundStyle(theme.primaryText)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                }
+                .buttonStyle(ButlerGlassActionStyle(highlight: !missingCLI))
+                .elasticPull()
             }
         }
         .padding(.vertical, 4)
