@@ -35,9 +35,21 @@ struct MainDashboardView: View {
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.95))
                         Spacer()
+                        if viewModel.activeSafeguards == nil {
+                            Picker("管理端", selection: Binding(
+                                get: { viewModel.desktopSelected },
+                                set: { viewModel.preferences.useDesktop = $0; viewModel.savePreferences() }
+                            )) {
+                                Text("终端").tag(false)
+                                Text("桌面").tag(true)
+                            }
+                            .labelsHidden().pickerStyle(.segmented).controlSize(.small)
+                            .frame(width: 124)
+                            .disabled(viewModel.switchingDesktop || viewModel.showSettings)
+                        }
                         if let release = viewModel.availableUpdate {
                             updateBadge(release: release)
-                                .frame(maxWidth: 160, alignment: .trailing)
+                                .frame(maxWidth: 115, alignment: .trailing)
                                 .frame(height: 24)
                                 .transition(.opacity)
                         }
@@ -69,6 +81,10 @@ struct MainDashboardView: View {
                                     insertion: .opacity.combined(with: .scale(scale: 0.98, anchor: .top)),
                                     removal: .opacity
                                 ))
+                            } else if viewModel.desktopSelected {
+                                DesktopDashboard(viewModel: viewModel)
+                                    .opacity(viewModel.showSettings ? 0 : 1)
+                                    .allowsHitTesting(!viewModel.showSettings)
                             } else {
                                 VStack(alignment: .leading, spacing: 9) {
                                     RoutesDashboardCard(
@@ -303,7 +319,7 @@ struct MainDashboardView: View {
 
     private func driveSettingsMorph(opening: Bool, scrollProxy: ScrollViewProxy) {
         transitionTask?.cancel()
-        if reduceMotion {
+        if reduceMotion || viewModel.desktopSelected {
             lowerContentVisible = !opening
             lowerCardsFusing = opening
             settingsSurfaceVisible = opening

@@ -12,6 +12,7 @@ struct SingleCapsuleLabel: View {
         if let update = viewModel.availableUpdate {
             return "新版本 v\(update.version)"
         }
+        if viewModel.desktopSelected { return "桌面端" }
         guard let usage = viewModel.claudeUsage else { return "查看用量" }
         return "今天 \(usage.today.calls) 次"
     }

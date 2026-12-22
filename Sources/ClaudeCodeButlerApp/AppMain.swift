@@ -4,6 +4,7 @@ import ButlerCore
 @main
 enum ClaudeCodeButlerMain {
     @MainActor static func main() throws {
+        if CommandLine.arguments.dropFirst().first == "--desktop-credential" { DesktopHelper.serve() }
         if try ReleaseChecks.run(CommandLine.arguments) { return }
         let app = NSApplication.shared
         let bundle = Bundle.main.bundleURL

@@ -8,6 +8,19 @@
 
 适用于 Apple Silicon 和 macOS 26 及以上版本。此项目为独立开发的非官方工具。公开版本可直接下载，无需 GitHub 账户或 GitHub CLI。
 
+## v0.2.0 · 本地体验版
+
+顶栏新增「终端」和「桌面」切换。两端共用线路库，分别选择默认模型。用量和会话统计仍只覆盖 Claude Code 终端。上方公开下载链接指向已发布版本。
+
+1. 将管家放进「应用程序」，打开「桌面」。首次使用请先安装支持第三方网关的 Claude 桌面版。
+2. 校验线路，选择默认模型，点「切换」。核对网关地址，保存 Claude 中的工作，再点「应用配置」。管家会请求退出 Claude 并重新打开它。如果 Claude 未能退出，管家会放弃本次切换。
+3. 桌面端聊天和 Code 都会使用所选网关，请只使用可信服务。第三方模式下部分云端功能可能不可用。当前仅支持兼容 Anthropic 协议的 HTTPS 网关和可识别的 Claude 模型名，不提供本地代理或模型别名转换。
+4. 「官方登录」切回官方账户。「恢复原配置」恢复首次接入前的模式和选中项，包括原先使用的第三方配置。卸载或移动管家前请先恢复。
+
+桌面凭据单独保存在 macOS 钥匙串。Claude 调用管家读取凭据时可能出现授权提示。若连接配置被外部修改，管家会拒绝提供凭据，请先恢复原配置再切换。此体验版尚未完成真实网关联调，也未经过 Apple 公证。
+
+桌面配置管理参考 [CC Switch](https://github.com/farion1231/cc-switch)（MIT）和 [Claude 桌面版第三方配置文档](https://claude.com/docs/third-party/claude-desktop/configuration)。
+
 ## v0.1.3 · 本地安装预览
 
 首次安装使用 DMG，应用内更新继续使用已签名的 ZIP。缺少 Claude Code 时，可以直接查看官方安装指南，安装后重新检测。
@@ -80,7 +93,7 @@ bash scripts/build.sh # 编译并生成 dist/Claude Code 管家.app
 将同一版本的安装包、同名 `.sha256` 和 `.sig` 放在同一目录。以下示例在可信源码目录执行，需 Swift 工具链。ZIP 的验证方式相同。
 
 ```bash
-archive=~/Downloads/ClaudeCodeButler-0.1.3-arm64.dmg
+archive=~/Downloads/ClaudeCodeButler-0.2.0-arm64.dmg
 (cd "$(dirname "$archive")" && shasum -a 256 -c "$(basename "$archive").sha256") &&
 swift scripts/verify.swift "$archive"
 ```

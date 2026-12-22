@@ -11,6 +11,7 @@ public struct AppPreferences: Codable, Sendable, Equatable {
     public var enable1M: Bool
     public var recentDirectories: [String]
     public var sessionLabels: [String: String]
+    public var useDesktop: Bool?
     public var autoCheckUpdates: Bool
     public var modelPickerStyle: String
     public var skippedVersion: String?
@@ -51,6 +52,7 @@ public struct AppPreferences: Codable, Sendable, Equatable {
         enable1M = try c.decodeIfPresent(Bool.self, forKey: .enable1M) ?? false
         recentDirectories = try c.decodeIfPresent([String].self, forKey: .recentDirectories) ?? []
         sessionLabels = try c.decodeIfPresent([String: String].self, forKey: .sessionLabels) ?? [:]
+        useDesktop = try c.decodeIfPresent(Bool.self, forKey: .useDesktop)
         autoCheckUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
         modelPickerStyle = try c.decodeIfPresent(String.self, forKey: .modelPickerStyle) ?? "legacy"
         skippedVersion = try c.decodeIfPresent(String.self, forKey: .skippedVersion)
@@ -90,6 +92,27 @@ public final class ButlerViewModel {
 
     public var preferences: AppPreferences
     public var dashboardReady = false
+    var switchingDesktop = false
+    var desktopMessage: String?
+    var desktopSelected: Bool {
+        preferences.useDesktop ?? (claudeExecutablePath == nil && ClaudeDesktop.path != nil)
+    }
+
+    func applyDesktop(_ action: DesktopAction) {
+        guard !switchingDesktop, installProgress == nil else { return }
+        switchingDesktop = true
+        desktopMessage = nil
+        Task {
+            defer { switchingDesktop = false }
+            do {
+                try await ClaudeDesktop.apply(action)
+                desktopMessage = "配置已应用。请在 Claude 中确认模型和连接。"
+            } catch {
+                desktopMessage = error.localizedDescription
+            }
+        }
+    }
+
 
     public var resolvedRoutesByID: [String: ResolvedRoute] = [:]
     public var routes: [RouteEntry] = []
@@ -304,6 +327,10 @@ public final class ButlerViewModel {
     }
 
     public func deleteManagedRoute(id: String) async {
+        if (try? DesktopProfiles().status().routeID) == id {
+            routeError = "请先在桌面面板切换线路或恢复原配置，再删除此线路。"
+            return
+        }
         try? routeStore.deleteManagedRoute(id: id)
         await reloadRoutes(force: false)
     }
@@ -490,7 +517,7 @@ public final class ButlerViewModel {
     }
 
     private var mayRestartAutomatically: Bool {
-        preferences.autoCheckUpdates && !panelExpanded && !showUpdateSheet && !showSettings
+        preferences.autoCheckUpdates && !switchingDesktop && !panelExpanded && !showUpdateSheet && !showSettings
     }
 
     public func resumeAutomaticUpdate() async {
@@ -499,7 +526,7 @@ public final class ButlerViewModel {
     }
 
     public func installUpdate(automatic: Bool = false) async {
-        guard let release = availableUpdate, installProgress == nil, !checkingUpdates else { return }
+        guard let release = availableUpdate, installProgress == nil, !switchingDesktop, !checkingUpdates else { return }
         automaticUpdatePending = false
         installError = nil
         installProgress = "下载并验证中…"
