@@ -1,0 +1,82 @@
+<img src="Artwork/Clawd-Christmas.png" width="144" alt="戴圣诞帽的 Clawd 像素图标">
+
+# Claude Code 管家
+
+在 macOS 顶部胶囊里查看 Claude Code 用量、选择模型、管理线路，并通过 Terminal 启动会话。
+
+[下载最新版](https://github.com/kunkunnaichun/claude-code-butler/releases/latest) · [安装与验签](#下载与安装)
+
+适用于 Apple Silicon 和 macOS 26 及以上版本。此项目为独立开发的非官方工具。仓库处于私有状态时，下载需要 GitHub 访问权限，应用内匿名更新检查无法获取私有版本。
+
+## v0.1.0 · M4
+
+- [x] **M1**：Swift Package Manager 模块化骨架、`AppConfig` 单一配置源、`StoragePaths`、`ModelCatalog`、协议收口（`SecretStore` / `TerminalAdapter` / `UpdateProvider`）、`ButlerDesignSystem`、单胶囊窗口壳子、基础单测与打包脚本。
+- [x] **M2**：纯 Swift `ButlerCore`（`RouteStore` `schemaVersion: 1` 存储、`KeychainSecretStore`、`RouteDiscovery` 含只读 `SQLite3` `cc-switch.db` 导入、`RouteTextParser` 松散文本解析、`RouteProber` 探测与缓存 TTL、`ClaudeLauncher`、`ClaudeUsageReader`）及完整单元测试。
+- [x] **M3**：原版液态玻璃缩放/裁剪形变动画、`CapsuleDragGlass`、Metal `SlidingGlassEngine` 镜头滑块、本地 Anthropic 字体自动检测 + 系统字体及苹方回退、完整用量卡 / 模型卡 / 线路板 / 风控报告 / 液态导入栏 / 空状态引导、`Terminal.app` 适配器，以及 GitHub Releases + CryptoKit Ed25519 验签工具和顶部胶囊更新提示。
+- [x] **M4**：一键发版脚本 `scripts/release.sh`（脱敏校验、打包、签名、SHA-256 + Ed25519）、零配置新用户验收与分发说明。
+
+## 目录结构
+
+```text
+├── Package.swift                 # SwiftPM（零外部依赖，Swift 6，macOS 26+）
+├── Sources/
+│   ├── ButlerCore/               # 纯逻辑层、单一配置源、数据路径、模型目录、协议定义
+│   ├── ButlerDesignSystem/       # 字体、主题色、Liquid Glass 封装、弹簧动画、胶囊表面
+│   └── ClaudeCodeButlerApp/      # 应用入口、单胶囊窗口控制器、面板视图
+├── Tests/
+│   └── ButlerCoreTests/          # 核心逻辑单元测试
+└── scripts/
+    ├── build.sh                  # 编译、组装 dist/Claude Code 管家.app、ad-hoc 签名与校验
+    ├── release.sh                # 生成并验证 ZIP、校验文件和独立签名
+    └── test.sh                   # 兼容 Command Line Tools 与中文目录名的测试入口
+```
+
+## 系统要求
+
+- Apple Silicon（`arm64`）
+- macOS 26.0 或更高版本（使用原生 Liquid Glass API）
+- 开发工具：Swift 6 / macOS 26 SDK（Command Line Tools 或 Xcode）
+
+## 常用命令
+
+```bash
+bash scripts/test.sh  # 运行单元测试（自动兼容 CLT 与中文路径 scratch-path）
+bash scripts/build.sh # 编译并生成 dist/Claude Code 管家.app
+```
+
+## 下载与安装
+
+在 Apple Silicon、macOS 26 或更高版本上使用。下载同一版本的 ZIP、`.zip.sha256` 和 `.zip.sig`，放在同一目录。以下示例在可信源码目录执行，需要 Swift 工具链。
+
+```bash
+archive=~/Downloads/ClaudeCodeButler-0.1.0-arm64.zip
+(cd "$(dirname "$archive")" && shasum -a 256 -c "$(basename "$archive").sha256") &&
+swift scripts/verify.swift "$archive"
+```
+
+两项均显示 OK 后再解压。退出旧版，将「Claude Code 管家.app」拖入「应用程序」并打开。当前应用使用 ad-hoc 签名，未经 Apple 公证，Gatekeeper 可能阻止从网络下载的副本运行。Ed25519 验证 ZIP 的来源，不能替代 Apple 公证。应用内更新按钮仅打开下载地址，下载后仍需独立验签。
+
+首次打开无需配置密钥即可查看胶囊和内置模型。没有可发现的线路时，打开线路面板按提示导入。启动会话需要已安装的 Claude Code 和可用凭据，首次控制 Terminal 时 macOS 可能请求自动化权限。应用可在进程内使用已安装的 Claude 桌面端字体，缺少时回退到系统字体和苹方，安装包不含字体文件。
+
+## 维护者发版
+
+运行 `bash scripts/release.sh`，需要 Python 3、Swift 和 macOS 系统工具。脚本检查源码和应用内常见敏感字符串、限制包内文件、运行测试、编译 Release、签名并校验。解压后在临时空目录初始化视图模型，检查内置模型、默认选择、空线路和版本一致性。此项自检不操作真实账户，也不覆盖图形窗口和系统授权弹窗。
+
+输出位于 `dist/release/`。如需分发，仅取同一版本的 ZIP、SHA-256 文件和原始 64 字节 Ed25519 签名。脚本不会上传文件或更改仓库可见性。发布新版本前同步修改 AppConfig.swift 和 build.sh 中的版本、构建号，GitHub Release 标签使用对应的 vX.Y.Z。
+
+私钥默认位于 `~/.config/claude-code-butler-release/ed25519.key`，权限为 600。请单独加密备份，切勿提交或分发。也可用 BUTLER_SIGNING_KEY 指向同一私钥。密钥丢失或不匹配时发版会停止。独立分支首次建立自己的签名身份时，用下列命令生成新密钥，将输出公钥同步到 AppConfig.swift 和 scripts/verify.swift，并通过可信渠道告知用户。
+
+```bash
+(umask 077 && swift scripts/sign.swift init /secure/path/ed25519.key)
+swift scripts/sign.swift public /secure/path/ed25519.key
+```
+
+
+## 图标
+
+圣诞像素图标参考 [Anthropic 官方演示中的 Clawd](https://github.com/anthropics/claude-code/blob/main/demo.gif)。仓库已包含 ICNS，日常编译无需重新绘制。修改图标时安装 Pillow，在项目根目录运行以下命令。
+
+```bash
+python3 Artwork/icon.py dist/Butler.iconset
+iconutil -c icns dist/Butler.iconset -o Artwork/AppIcon.icns
+```

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "preferredProbeModels": [
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5",
+    "claude-sonnet-5",
+    "claude-opus-4-6",
+    "claude-sonnet-4-6",
+    "claude-fable-5"
+  ],
+  "families": [
+    {
+      "id": "opus",
+      "displayName": "Opus",
+      "models": [
+        { "id": "claude-opus-5-6", "label": "Opus 5.6" },
+        { "id": "claude-opus-5-5", "label": "Opus 5.5" },
+        { "id": "claude-opus-5", "label": "Opus 5" },
+        { "id": "claude-opus-4-8", "label": "Opus 4.8" },
+        { "id": "claude-opus-4-7", "label": "Opus 4.7" },
+        { "id": "claude-opus-4-6", "label": "Opus 4.6" }
+      ]
+    },
+    {
+      "id": "sonnet",
+      "displayName": "Sonnet",
+      "models": [
+        { "id": "claude-sonnet-5-6", "label": "Sonnet 5.6" },
+        { "id": "claude-sonnet-5-5", "label": "Sonnet 5.5" },
+        { "id": "claude-sonnet-5", "label": "Sonnet 5" },
+        { "id": "claude-sonnet-4-6", "label": "Sonnet 4.6" }
+      ]
+    },
+    {
+      "id": "fable",
+      "displayName": "Fable",
+      "models": [
+        { "id": "claude-fable-5-2", "label": "Fable 5.2" },
+        { "id": "claude-fable-5-1", "label": "Fable 5.1" },
+        { "id": "claude-fable-5", "label": "Fable 5" }
+      ]
+    }
+  ]
+}

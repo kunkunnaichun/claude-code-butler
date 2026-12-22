@@ -1,0 +1,103 @@
+import AppKit
+import ButlerCore
+
+@main
+enum ClaudeCodeButlerMain {
+    @MainActor static func main() throws {
+        if try ReleaseChecks.run(CommandLine.arguments) { return }
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var viewModel: ButlerViewModel?
+    private var capsuleController: CapsuleWindowController?
+    private var statusItem: NSStatusItem?
+    private var updateTask: Task<Void, Never>?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        installEditMenu()
+
+        let vm = ButlerViewModel()
+        viewModel = vm
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.autosaveName = "ClaudeCodeButlerStatusItem"
+        item.isVisible = true
+        if let button = item.button {
+            let image = NSImage(systemSymbolName: "asterisk", accessibilityDescription: vm.config.displayName)
+            image?.isTemplate = true
+            button.image = image
+            button.toolTip = vm.config.displayName
+            button.target = self
+            button.action = #selector(togglePanel)
+        }
+        statusItem = item
+
+        let controller = CapsuleWindowController(viewModel: vm, statusItem: item)
+        capsuleController = controller
+        controller.showInitialCapsule()
+
+        // Background GitHub Releases update loop (delayed startup check + configured interval).
+        updateTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            while !Task.isCancelled {
+                await vm.checkForUpdates(manual: false)
+                self?.capsuleController?.refreshCapsuleLabelIfCollapsed()
+                try? await Task.sleep(for: .seconds(max(3600, vm.config.update.checkIntervalSeconds)))
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        capsuleController?.toggle()
+        return false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        updateTask?.cancel()
+        capsuleController?.tearDown()
+    }
+
+    @objc private func togglePanel() {
+        capsuleController?.toggle()
+    }
+
+    private func installEditMenu() {
+        let mainMenu = NSMenu()
+        let editContainer = NSMenuItem()
+        mainMenu.addItem(editContainer)
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editContainer.submenu = editMenu
+        NSApplication.shared.mainMenu = mainMenu
+
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            guard flags == .command,
+                  let responder = NSApp.keyWindow?.firstResponder,
+                  responder is NSTextView || responder is NSText else {
+                return event
+            }
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "v": if NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil) { return nil }
+            case "c": if NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil) { return nil }
+            case "x": if NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil) { return nil }
+            case "a": if NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) { return nil }
+            default: break
+            }
+            return event
+        }
+    }
+}

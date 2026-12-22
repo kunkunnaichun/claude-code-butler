@@ -1,0 +1,33 @@
+# Build outputs
+.build/
+dist/
+*.app/
+*.dmg
+*.zip
+
+# SwiftPM / Xcode user state
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+
+# Local secrets & signing material
+*.p12
+*.mobileprovision
+*.pem
+*.key
+.env
+.env.*
+
+# macOS & editor clutter
+.DS_Store
+*.bak
+*.bak-*
+*.tmp
+*.log
+screenshots/
+
+# Artwork build intermediates
+*.iconset/
+__pycache__/
