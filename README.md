@@ -8,13 +8,20 @@
 
 适用于 Apple Silicon 和 macOS 26 及以上版本。此项目为独立开发的非官方工具。仓库处于私有状态时，下载需要 GitHub 访问权限，应用从 v0.1.1 起会在匿名查询返回 403 或 404 时尝试使用本机已登录的 GitHub CLI 查询本仓库的最新版本。浏览器下载私有附件也需登录有权限的 GitHub 账号。
 
-## v0.1.1 · 四季图标与更新检测
+## v0.1.2 · 自动更新
+
+本版将「自动检查更新」升级为「自动检查并安装」，沿用原开关状态，默认开启。应用启动约 4 秒后检查一次，之后每 6 小时检查。发现新版时，若面板已收起，管家会下载、校验、替换自身并重启。面板展开时标题栏显示新版按钮，收起后再安装。管家重启不要求退出 Terminal 中的 Claude Code 会话。
+
+如希望自行选择安装时间，请在设置中关闭自动检查并安装，使用「检查更新」和「更新并重启」。公告可跳过当前版本。v0.1.1 及更早的已发布版本需要先手动安装一次 v0.1.2。
+
+私有仓库需要 GitHub CLI 已登录且具有读取权限。请将应用放在可写目录中，例如 ~/Applications。更新器先验证 SHA-256、Ed25519、包标识、版本、macOS 代码签名和启动自检，再原子交换应用目录。如果新版未在 20 秒内发回启动确认，更新器会尝试恢复旧版。网络或验签失败时保留现有版本，可点标题栏按钮查看原因。应用仍为 ad-hoc 签名，未经过 Apple 公证。
+
+## 四款像素图标
 
 ![四款像素图标](Artwork/Clawd-Icons/Preview.png)
 
 [下载图标包](https://github.com/kunkunnaichun/claude-code-butler/releases/download/v0.1.1/Clawd-Icons.zip) · 含圣诞、2027、春节、日常四款 PNG 和 ICNS。默认使用圣诞款，其余图标供手动使用。
 
-打开设置并点击「检查更新」。开启自动检测后，应用启动约 4 秒首次检查，之后每 6 小时检查一次。发现新版后可打开下载链接，验签和替换应用需手动完成。原始 v0.1.0 不支持私有仓库，请从发布页下载首次更新。
 
 ## 开发进度
 
@@ -57,12 +64,12 @@ bash scripts/build.sh # 编译并生成 dist/Claude Code 管家.app
 在 Apple Silicon、macOS 26 或更高版本上使用。下载同一版本的 ZIP、`.zip.sha256` 和 `.zip.sig`，放在同一目录。以下示例在可信源码目录执行，需要 Swift 工具链。
 
 ```bash
-archive=~/Downloads/ClaudeCodeButler-0.1.1-arm64.zip
+archive=~/Downloads/ClaudeCodeButler-0.1.2-arm64.zip
 (cd "$(dirname "$archive")" && shasum -a 256 -c "$(basename "$archive").sha256") &&
 swift scripts/verify.swift "$archive"
 ```
 
-两项均显示 OK 后再解压。退出旧版，将「Claude Code 管家.app」拖入「应用程序」并打开。当前应用使用 ad-hoc 签名，未经 Apple 公证，Gatekeeper 可能阻止从网络下载的副本运行。Ed25519 验证 ZIP 的来源，不能替代 Apple 公证。应用内更新按钮仅打开下载地址，下载后仍需独立验签。
+两项均显示 OK 后再解压。退出旧版，将「Claude Code 管家.app」拖入「应用程序」并打开。当前应用使用 ad-hoc 签名，未经 Apple 公证，Gatekeeper 可能阻止从网络下载的副本运行。Ed25519 验证 ZIP 的来源，不能替代 Apple 公证。通过浏览器手动下载请独立验签，应用内更新会自动验签。
 
 首次打开无需配置密钥即可查看胶囊和内置模型。没有可发现的线路时，打开线路面板按提示导入。启动会话需要已安装的 Claude Code 和可用凭据，首次控制 Terminal 时 macOS 可能请求自动化权限。应用可在进程内使用已安装的 Claude 桌面端字体，缺少时回退到系统字体和苹方，安装包不含字体文件。
 

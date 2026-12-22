@@ -42,6 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = CapsuleWindowController(viewModel: vm, statusItem: item)
         capsuleController = controller
         controller.showInitialCapsule()
+        if CommandLine.arguments.dropFirst().first == "--updated-launch" {
+            FileHandle.standardOutput.write(Data(("ready:" + vm.config.shortVersion).utf8))
+            dup2(STDERR_FILENO, STDOUT_FILENO)
+        }
 
         // Background GitHub Releases update loop (delayed startup check + configured interval).
         updateTask = Task { @MainActor [weak self] in

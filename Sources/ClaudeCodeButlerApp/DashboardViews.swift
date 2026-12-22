@@ -35,6 +35,12 @@ struct MainDashboardView: View {
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.95))
                         Spacer()
+                        if let release = viewModel.availableUpdate {
+                            updateBadge(release: release)
+                                .frame(maxWidth: 160, alignment: .trailing)
+                                .frame(height: 24)
+                                .transition(.opacity)
+                        }
                         Button(action: collapse) {
                             Image(systemName: "chevron.up")
                                 .font(.system(size: 11, weight: .semibold))
@@ -65,10 +71,6 @@ struct MainDashboardView: View {
                                 ))
                             } else {
                                 VStack(alignment: .leading, spacing: 9) {
-                                    if let update = viewModel.availableUpdate {
-                                        updateBanner(release: update)
-                                            .offset(y: routesRecoilY * 0.42)
-                                    }
                                     RoutesDashboardCard(
                                         viewModel: viewModel,
                                         onOpenSafeguards: { payload in
@@ -114,11 +116,6 @@ struct MainDashboardView: View {
 
                     // Reserve bottom bar height so ScrollView stops cleanly above the dock.
                     HStack(spacing: 8) {
-                        if let update = viewModel.availableUpdate {
-                            Text("v\(viewModel.config.shortVersion) → v\(update.version)")
-                                .font(FontPalette.mono(size: 10.5, medium: true))
-                                .foregroundStyle(Color.green.opacity(0.9))
-                        }
                         Spacer()
                         Color.clear.frame(width: 26, height: 26)
                         Button { NSApplication.shared.terminate(nil) } label: {
@@ -419,29 +416,28 @@ struct MainDashboardView: View {
         }
     }
 
-    private func updateBanner(release: UpdateRelease) -> some View {
+    private func updateBadge(release: UpdateRelease) -> some View {
         Button { viewModel.showUpdateSheet = true } label: {
-            HStack(spacing: 7) {
-                Circle().fill(Color.green).frame(width: 6.5, height: 6.5)
-                Text("发现新版本 v\(release.version)")
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.mint)
+                Text("新版 v\(release.version)")
                     .font(FontPalette.sans(size: 11.5, medium: true))
-                    .foregroundStyle(theme.primaryText)
-                if !release.title.isEmpty && release.title != release.tagName {
-                    Text("· \(release.title)")
-                        .font(FontPalette.sans(size: 11))
-                        .foregroundStyle(theme.secondaryText)
-                        .lineLimit(1)
-                }
-                Spacer()
-                Text("查看更新").font(FontPalette.sans(size: 11, medium: true)).foregroundStyle(theme.terracotta)
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(theme.tertiaryText)
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.95))
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .glassEffect(.clear.tint(Color.green.opacity(0.14)), in: .rect(cornerRadius: 14))
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .elasticPull(limit: 6)
+        .buttonStyle(GlassControlButtonStyle(tint: Color.mint.opacity(0.16)))
+        .elasticPull(limit: 4)
+        .help("查看更新：\(release.title)")
+        .accessibilityLabel("查看新版 v\(release.version) 的更新说明")
     }
+
 }
 
 private struct MergedSettingsSurface: View {
@@ -508,12 +504,12 @@ private struct MergedSettingsSurface: View {
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.68))
                         .frame(width: 16)
-                    Text("自动检查更新")
+                    Text("自动检查并安装（收起后重启）")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.92))
                     Spacer()
                     Toggle(
-                        "自动检查更新",
+                        "自动检查并安装（收起后重启）",
                         isOn: Binding(
                             get: { viewModel.preferences.autoCheckUpdates },
                             set: { viewModel.preferences.autoCheckUpdates = $0; viewModel.savePreferences() }
@@ -1074,18 +1070,23 @@ private struct UpdateDetailsSheet: View {
             .padding(10)
             .background(Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
+            if let error = viewModel.installError {
+                Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                Button("改用浏览器下载") { viewModel.openReleaseDownload() }
+            }
             HStack {
                 Button("跳过此版本") { viewModel.skipAvailableUpdate() }
                     .font(FontPalette.sans(size: 12)).foregroundStyle(ink.opacity(0.66)).buttonStyle(.plain)
                 Spacer()
-                Button { viewModel.openReleaseDownload() } label: {
-                    Text(release.archiveURL != nil ? "下载新版安装包" : "前往 Release 页面")
+                Button { Task { await viewModel.installUpdate() } } label: {
+                    Text(viewModel.installProgress ?? "更新并重启")
                         .font(FontPalette.sans(size: 12, medium: true)).foregroundStyle(.white)
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .background(ink, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
+            .disabled(viewModel.installProgress != nil)
         }
         .padding(18).frame(width: 400).background(canvas).environment(\.colorScheme, .light)
     }

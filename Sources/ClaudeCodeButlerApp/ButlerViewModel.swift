@@ -113,6 +113,10 @@ public final class ButlerViewModel {
     public var updateStatusMessage: String?
     public var checkingUpdates = false
     public var showUpdateSheet = false
+    public var panelExpanded = false
+    public var installProgress: String?
+    public var installError: String?
+    private var automaticUpdatePending = false
 
     public var claudeExecutablePath: String?
     public var activeSafeguards: SafeguardsPayload?
@@ -456,8 +460,10 @@ public final class ButlerViewModel {
 
     public func checkForUpdates(manual: Bool = false) async {
         if !manual && !preferences.autoCheckUpdates { return }
-        guard !checkingUpdates else { return }
+        guard !checkingUpdates, installProgress == nil else { return }
         checkingUpdates = true
+        automaticUpdatePending = false
+        installError = nil
         let provider = GitHubReleaseUpdateProvider(
             config: config.update,
             cacheStore: updateCache,
@@ -475,14 +481,54 @@ public final class ButlerViewModel {
             availableUpdate = release
             updateStatusMessage = "发现新版本 v\(release.version)"
             if manual { showUpdateSheet = true }
+            else { automaticUpdatePending = true }
         case .failed(let message):
             updateStatusMessage = manual ? message : nil
         }
         checkingUpdates = false
+        await resumeAutomaticUpdate()
+    }
+
+    private var mayRestartAutomatically: Bool {
+        preferences.autoCheckUpdates && !panelExpanded && !showUpdateSheet && !showSettings
+    }
+
+    public func resumeAutomaticUpdate() async {
+        guard automaticUpdatePending, mayRestartAutomatically else { return }
+        await installUpdate(automatic: true)
+    }
+
+    public func installUpdate(automatic: Bool = false) async {
+        guard let release = availableUpdate, installProgress == nil, !checkingUpdates else { return }
+        automaticUpdatePending = false
+        installError = nil
+        installProgress = "下载并验证中…"
+        updateStatusMessage = installProgress
+        do {
+            let prepared = try await AppUpdater.prepare(version: release.version,
+                current: config.shortVersion, target: Bundle.main.bundleURL)
+            if automatic && !mayRestartAutomatically {
+                prepared.discard()
+                automaticUpdatePending = preferences.autoCheckUpdates
+                installProgress = nil
+                updateStatusMessage = automaticUpdatePending ? "收起面板后自动更新" : "已暂停自动更新"
+                return
+            }
+            installProgress = "正在重启…"
+            updateStatusMessage = installProgress
+            try await Task.detached(priority: .userInitiated) { try prepared.install() }.value
+            NSApplication.shared.terminate(nil)
+        } catch {
+            installProgress = nil
+            installError = error.localizedDescription
+            updateStatusMessage = "更新失败：" + error.localizedDescription
+        }
     }
 
     public func skipAvailableUpdate() {
         guard let release = availableUpdate else { return }
+        guard installProgress == nil else { return }
+        automaticUpdatePending = false
         preferences.skippedVersion = release.version
         savePreferences()
         availableUpdate = nil
