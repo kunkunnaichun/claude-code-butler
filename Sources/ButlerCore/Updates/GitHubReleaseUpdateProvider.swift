@@ -120,7 +120,7 @@ public struct GitHubReleaseUpdateProvider: UpdateProvider {
 
     public init(
         config: UpdateConfig = AppConfig.current.update,
-        httpClient: any HTTPClient = URLSessionHTTPClient(),
+        httpClient: any HTTPClient = GitHubReleaseClient(),
         cacheStore: UpdateCacheStore = UpdateCacheStore(),
         skippedVersion: String? = nil
     ) {
@@ -154,7 +154,7 @@ public struct GitHubReleaseUpdateProvider: UpdateProvider {
                 return evaluate(release: cachedRelease, currentVersion: currentVersion)
             }
             if response.statusCode == 404 {
-                return .upToDate(currentVersion: currentVersion)
+                return .failed(message: "无法访问发布页，请检查 GitHub CLI 登录和仓库权限")
             }
             guard (200..<300).contains(response.statusCode) else {
                 return .failed(message: "检查更新失败（HTTP \(response.statusCode)）")
@@ -164,7 +164,7 @@ public struct GitHubReleaseUpdateProvider: UpdateProvider {
             guard let release = makeRelease(from: payload) else {
                 return .failed(message: "无法解析最新版本信息")
             }
-            let newETag = response.headers["etag"] ?? cached?.etag
+            let newETag = response.headers["etag"]
             try? cacheStore.save(UpdateCacheRecord(etag: newETag, checkedAt: .now, latestRelease: release))
             return evaluate(release: release, currentVersion: currentVersion)
         } catch {
@@ -195,9 +195,11 @@ public struct GitHubReleaseUpdateProvider: UpdateProvider {
         let publishedAt = payload.published_at.flatMap { formatter.date(from: $0) }
         let assets = payload.assets ?? []
 
-        let archive = assets.first {
+        let archive = (assets.first {
+            $0.name == "ClaudeCodeButler-\(version)-arm64.zip"
+        } ?? assets.first {
             $0.name.lowercased().hasSuffix(".zip") || $0.name.lowercased().hasSuffix(".dmg")
-        }.flatMap { URL(string: $0.browser_download_url) }
+        }).flatMap { URL(string: $0.browser_download_url) }
 
         let checksum = assets.first {
             let lower = $0.name.lowercased()

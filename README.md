@@ -6,9 +6,17 @@
 
 [下载最新版](https://github.com/kunkunnaichun/claude-code-butler/releases/latest) · [安装与验签](#下载与安装)
 
-适用于 Apple Silicon 和 macOS 26 及以上版本。此项目为独立开发的非官方工具。仓库处于私有状态时，下载需要 GitHub 访问权限，应用内匿名更新检查无法获取私有版本。
+适用于 Apple Silicon 和 macOS 26 及以上版本。此项目为独立开发的非官方工具。仓库处于私有状态时，下载需要 GitHub 访问权限，应用从 v0.1.1 起会在匿名查询返回 403 或 404 时尝试使用本机已登录的 GitHub CLI 查询本仓库的最新版本。浏览器下载私有附件也需登录有权限的 GitHub 账号。
 
-## v0.1.0 · M4
+## v0.1.1 · 四季图标与更新检测
+
+![四款像素图标](Artwork/Clawd-Icons/Preview.png)
+
+[下载图标包](https://github.com/kunkunnaichun/claude-code-butler/releases/download/v0.1.1/Clawd-Icons.zip) · 含圣诞、2027、春节、日常四款 PNG 和 ICNS。默认使用圣诞款，其余图标供手动使用。
+
+打开设置并点击「检查更新」。开启自动检测后，应用启动约 4 秒首次检查，之后每 6 小时检查一次。发现新版后可打开下载链接，验签和替换应用需手动完成。原始 v0.1.0 不支持私有仓库，请从发布页下载首次更新。
+
+## 开发进度
 
 - [x] **M1**：Swift Package Manager 模块化骨架、`AppConfig` 单一配置源、`StoragePaths`、`ModelCatalog`、协议收口（`SecretStore` / `TerminalAdapter` / `UpdateProvider`）、`ButlerDesignSystem`、单胶囊窗口壳子、基础单测与打包脚本。
 - [x] **M2**：纯 Swift `ButlerCore`（`RouteStore` `schemaVersion: 1` 存储、`KeychainSecretStore`、`RouteDiscovery` 含只读 `SQLite3` `cc-switch.db` 导入、`RouteTextParser` 松散文本解析、`RouteProber` 探测与缓存 TTL、`ClaudeLauncher`、`ClaudeUsageReader`）及完整单元测试。
@@ -49,7 +57,7 @@ bash scripts/build.sh # 编译并生成 dist/Claude Code 管家.app
 在 Apple Silicon、macOS 26 或更高版本上使用。下载同一版本的 ZIP、`.zip.sha256` 和 `.zip.sig`，放在同一目录。以下示例在可信源码目录执行，需要 Swift 工具链。
 
 ```bash
-archive=~/Downloads/ClaudeCodeButler-0.1.0-arm64.zip
+archive=~/Downloads/ClaudeCodeButler-0.1.1-arm64.zip
 (cd "$(dirname "$archive")" && shasum -a 256 -c "$(basename "$archive").sha256") &&
 swift scripts/verify.swift "$archive"
 ```
@@ -77,6 +85,7 @@ swift scripts/sign.swift public /secure/path/ed25519.key
 圣诞像素图标参考 [Anthropic 官方演示中的 Clawd](https://github.com/anthropics/claude-code/blob/main/demo.gif)。仓库已包含 ICNS，日常编译无需重新绘制。修改图标时安装 Pillow，在项目根目录运行以下命令。
 
 ```bash
-python3 Artwork/icon.py dist/Butler.iconset
-iconutil -c icns dist/Butler.iconset -o Artwork/AppIcon.icns
+python3 Artwork/seasonal.py
+cp Artwork/Clawd-Icons/Clawd-Christmas.icns Artwork/AppIcon.icns
+cp Artwork/Clawd-Icons/Clawd-Christmas.png Artwork/Clawd-Christmas.png
 ```

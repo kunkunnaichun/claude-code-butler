@@ -5,6 +5,30 @@ import Testing
 
 @Suite("M3 Updates and Verification")
 struct UpdateProviderTests {
+    @Test("A private or missing release cannot be reported as current")
+    func inaccessibleRelease() async {
+        let client = MockHTTPClient { _ in HTTPResponseData(statusCode: 404, body: Data()) }
+        let result = await GitHubReleaseUpdateProvider(httpClient: client).checkForUpdates(currentVersion: "0.1.0")
+        guard case .failed = result else { Issue.record("Expected access failure"); return }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["BUTLER_LIVE_RELEASE"] != nil))
+    func checkPublishedRelease() async throws {
+        let version = try #require(ProcessInfo.processInfo.environment["BUTLER_LIVE_RELEASE"])
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let provider = GitHubReleaseUpdateProvider(cacheStore: UpdateCacheStore(paths: StoragePaths(homeDirectory: root)))
+        let result = await provider.checkForUpdates(currentVersion: "0.1.0")
+        guard case .updateAvailable(let release) = result else {
+            Issue.record("Expected available release, got \(result)")
+            return
+        }
+        #expect(release.version == version)
+        #expect(release.archiveURL?.lastPathComponent == "ClaudeCodeButler-\(version)-arm64.zip")
+        let latest = await provider.checkForUpdates(currentVersion: version)
+        #expect(latest == .upToDate(currentVersion: version))
+    }
+
     @Test("SemanticVersion parses tags and compares pre-releases properly")
     func semanticVersionComparison() {
         #expect(SemanticVersion(parsing: "v1.2.3") == SemanticVersion(major: 1, minor: 2, patch: 3))
@@ -30,7 +54,8 @@ struct UpdateProviderTests {
           "published_at": "2026-12-23T00:00:00Z",
           "html_url": "https://github.com/example/claude-code-butler/releases/tag/v0.3.0",
           "assets": [
-            {"name": "ClaudeCodeButler-0.3.0.zip", "browser_download_url": "https://github.com/example/claude-code-butler/releases/download/v0.3.0/ClaudeCodeButler-0.3.0.zip"},
+            {"name": "Clawd-Icons.zip", "browser_download_url": "https://github.com/example/Clawd-Icons.zip"},
+            {"name": "ClaudeCodeButler-0.3.0-arm64.zip", "browser_download_url": "https://github.com/example/claude-code-butler/releases/download/v0.3.0/ClaudeCodeButler-0.3.0-arm64.zip"},
             {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/example/claude-code-butler/releases/download/v0.3.0/SHA256SUMS.txt"},
             {"name": "ClaudeCodeButler-0.3.0.zip.sig", "browser_download_url": "https://github.com/example/claude-code-butler/releases/download/v0.3.0/ClaudeCodeButler-0.3.0.zip.sig"}
           ]
@@ -47,7 +72,7 @@ struct UpdateProviderTests {
             return
         }
         #expect(release.version == "0.3.0")
-        #expect(release.archiveURL != nil)
+        #expect(release.archiveURL?.lastPathComponent == "ClaudeCodeButler-0.3.0-arm64.zip")
         #expect(release.checksumURL != nil)
         #expect(release.signatureURL != nil)
 
