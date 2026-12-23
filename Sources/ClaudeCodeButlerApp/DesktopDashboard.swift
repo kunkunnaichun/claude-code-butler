@@ -58,8 +58,7 @@ struct DesktopDashboard: View {
     @State private var notice: String?
     @State private var choice: DesktopChoice?
     @State private var importing = false
-    @State private var selections: [String:String] = [:]
-    @Namespace private var glass
+    @State private var selectedModel: String?
     private let theme = ThemePalette.default
 
     private func refresh() {
@@ -72,7 +71,7 @@ struct DesktopDashboard: View {
         guard !viewModel.manualBannedIDs.contains(route.id) else { throw DesktopIssue("线路已暂停") }
         guard let resolved = viewModel.resolvedRoutesByID[route.id] else { throw DesktopIssue("请重新校验线路") }
         let models = route.supportedModels.isEmpty ? [route.model] + route.models : route.supportedModels
-        let preferred = selections[route.id] ?? route.model
+        let preferred = route.model
         let ordered = models.filter { $0 == preferred } + models.filter { $0 != preferred }
         return try DesktopGateway(resolved.credentials, models: ordered.filter { route.modelErrors[$0] == nil })
     }
@@ -88,11 +87,63 @@ struct DesktopDashboard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 12) {
+        let available = Set(viewModel.routes.flatMap { (try? gateway($0).models) ?? [] }).sorted()
+        let chosen = selectedModel.flatMap { available.contains($0) ? $0 : nil }
+        VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 8) {
+                RoutesToolbar(viewModel: viewModel, isImporting: $importing) {
+                    Menu {
+                        Button("跟随线路") { selectedModel = nil }
+                        Divider()
+                        ForEach(available, id: \.self) { model in
+                            Button { selectedModel = model } label: {
+                                if model == chosen { Label(model, systemImage: "checkmark") }
+                                else { Text(model) }
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text(chosen.map { ModelCatalog.formatDisplayName($0) } ?? "跟随线路")
+                                .font(FontPalette.serif(size: 12.5, display: false, medium: true)).lineLimit(1)
+                            Spacer(minLength: 3)
+                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 3.5).frame(width: 152)
+                    }
+                    .menuStyle(.button).menuIndicator(.hidden)
+                    .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule)
+                    .help("选择桌面默认模型，点击线路后确认应用")
+                } check: {
+                    RouteCheckButton(viewModel: viewModel, usableCount: viewModel.routes.filter {
+                        (try? connection($0, chosen)) != nil
+                    }.count)
+                    .help("重新校验共享线路")
+                }
+                if viewModel.routes.isEmpty && !importing {
+                    if !viewModel.fetchedRoutes || viewModel.verifyingRoutes {
+                        HStack { ProgressView().controlSize(.small); Text("正在检查共享线路…") }
+                    } else {
+                        Text("点击 ＋ 导入线路，或在下方使用官方登录。")
+                    }
+                } else {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 100), spacing: 8), count: 2), spacing: 7) {
+                        ForEach(viewModel.routes) { route in
+                            tile(route, chosen)
+                        }
+                    }
+                }
+                if let error = viewModel.routeError {
+                    Text(error).font(FontPalette.sans(size: 11.5)).foregroundStyle(theme.terracotta)
+                } else if !viewModel.removed.isEmpty {
+                    Text("另有 \(viewModel.removed.count) 条未通过校验，详情见终端面板。").foregroundStyle(theme.secondaryText)
+                }
+            }
+            .butlerCrystalCard(theme)
+
+            VStack(alignment: .leading, spacing: 9) {
                 HStack {
-                    Image(systemName: "macwindow").foregroundStyle(.mint)
-                    Text("Claude Desktop").font(FontPalette.serif(size: 16, medium: true))
+                    Image(systemName: "asterisk").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.terracotta)
+                    Text("Claude Desktop").font(FontPalette.serif(size: 14, display: false, medium: true))
                     Spacer()
                     Button { notice = nil; refresh() } label: { Image(systemName: "arrow.clockwise") }
                         .buttonStyle(.plain).help("重新读取桌面配置")
@@ -140,37 +191,6 @@ struct DesktopDashboard: View {
                 }
             }
             .butlerCrystalCard(theme)
-
-            VStack(alignment: .leading, spacing: 10) {
-                GlassEffectContainer(spacing: 8) {
-                    if importing {
-                        RouteImportGlassBar(viewModel: viewModel, glassNS: glass, separated: true) { importing = false }
-                    } else {
-                        HStack {
-                            Text("桌面直连").font(FontPalette.serif(size: 15, medium: true))
-                            RouteAddButton(glassNS: glass) { importing = true }
-                            Spacer()
-                            action("校验线路", "checkmark.shield") {
-                                Task { await viewModel.reloadRoutes(force: true) }
-                            }.disabled(viewModel.verifyingRoutes)
-                        }
-                    }
-                }
-                if !viewModel.fetchedRoutes || viewModel.verifyingRoutes {
-                    HStack { ProgressView().controlSize(.small); Text("正在检查共享线路…") }
-                } else if viewModel.routes.isEmpty && !importing {
-                    Text("没有可用线路。点击 ＋ 导入 Anthropic 兼容网关，或使用上方的官方登录。")
-                }
-                ForEach(viewModel.routes) { route in
-                    row(route)
-                }
-                if !viewModel.removed.isEmpty {
-                    Text("另有 \(viewModel.removed.count) 条未通过校验，详情见终端面板。")
-                }
-                Text("与终端共用线路库。切换会影响 Claude 桌面端的聊天和 Code，配置不改变终端默认模型。")
-                    .foregroundStyle(theme.secondaryText).fixedSize(horizontal: false, vertical: true)
-            }
-            .butlerCrystalCard(theme)
         }
         .font(FontPalette.sans(size: 12))
         .foregroundStyle(theme.primaryText)
@@ -187,42 +207,47 @@ struct DesktopDashboard: View {
         }
     }
 
-    private func row(_ route: RouteEntry) -> some View {
-        let result = Result { try gateway(route) }
-        return HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(route.name).font(FontPalette.sans(size: 13, medium: true)).lineLimit(1)
-                    if status?.routeID == route.id { Text("当前配置").foregroundStyle(.mint) }
-                }
-                switch result {
-                case .success(let gateway):
-                    Text(route.host).foregroundStyle(theme.secondaryText).lineLimit(1)
-                    Menu {
-                        ForEach(gateway.models, id: \.self) { model in
-                            Button { selections[route.id] = model } label: {
-                                if model == gateway.models.first { Label(model, systemImage: "checkmark") }
-                                else { Text(model) }
-                            }
-                        }
-                    } label: {
-                        Text("默认模型 · " + gateway.models[0]).lineLimit(1)
-                    }
-                    .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 245, alignment: .leading)
-                case .failure(let error):
-                    Text(error.localizedDescription).foregroundStyle(.orange).lineLimit(2)
-                }
-            }
-            Spacer()
-            if case .success(let gateway) = result {
-                action(status?.routeID == route.id ? "重新应用" : "切换", "arrow.right") {
-                    choice = DesktopChoice(title: "使用「\(route.name)」直连？",
-                        explanation: "\(gateway.url)\n默认模型：\(gateway.models[0])\n聊天及代码请求将发往此网关，可能产生费用。凭据保存在钥匙串。云端环境和远程控制可能不可用。",
-                        action: .route(gateway, id: route.id, name: route.name))
-                }.disabled(desktopURL == nil || status == nil || viewModel.verifyingRoutes)
-            }
+    private func connection(_ route: RouteEntry, _ chosen: String?) throws -> DesktopGateway {
+        let base = try gateway(route)
+        guard let chosen else { return base }
+        guard base.models.contains(chosen), let resolved = viewModel.resolvedRoutesByID[route.id] else {
+            throw DesktopIssue("此线路不支持所选模型，请选择其他模型或跟随线路")
         }
-        .padding(10).background(.black.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+        return try DesktopGateway(resolved.credentials, models: [chosen] + base.models.filter { $0 != chosen })
+    }
+
+    private func tile(_ route: RouteEntry, _ chosen: String?) -> some View {
+        let result = Result { try connection(route, chosen) }
+        let current = status?.routeID == route.id
+        let paused = viewModel.manualBannedIDs.contains(route.id)
+        let gateway = try? result.get()
+        return Button {
+            switch result {
+            case .failure(let error):
+                notice = route.name + " · " + error.localizedDescription
+            case .success(let gateway):
+                choice = DesktopChoice(title: "使用「\(route.name)」直连？",
+                    explanation: "\(gateway.url)\n默认模型：\(gateway.models[0])\n聊天及代码请求将发往此网关，可能产生费用。凭据保存在钥匙串。云端环境和远程控制可能不可用。",
+                    action: .route(gateway, id: route.id, name: route.name))
+            }
+        } label: {
+            HStack(spacing: 5) {
+                if current {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.terracotta)
+                }
+                Text(route.name).font(FontPalette.sans(size: 13, medium: true)).lineLimit(1)
+                Spacer(minLength: 3)
+                Text(gateway.map { ModelCatalog.formatDisplayName($0.models[0]) } ?? (paused ? "已暂停" : "不兼容"))
+                    .font(FontPalette.serif(size: 12.5, display: false))
+                    .foregroundStyle(gateway == nil ? theme.terracotta : theme.secondaryText).lineLimit(1)
+                Image(systemName: gateway == nil ? "info.circle" : "arrow.up.right")
+                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(theme.tertiaryText)
+            }
+            .padding(.horizontal, 12).frame(height: 35).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(ButlerGlassActionStyle(routeTile: true, paused: gateway == nil ? 1 : 0, highlight: current))
+        .elasticPull(limit: 10)
+        .disabled(viewModel.verifyingRoutes || (gateway != nil && (desktopURL == nil || status == nil)))
+        .help(route.host + (current ? " · 当前线路，点击重新应用" : ""))
     }
 }

@@ -671,15 +671,79 @@ private struct MergedSettingsSurface: View {
     }
 }
 
+struct RoutesToolbar<Model: View, Check: View>: View {
+    let viewModel: ButlerViewModel
+    @Binding var isImporting: Bool
+    @ViewBuilder let model: () -> Model
+    @ViewBuilder let check: () -> Check
+    @Namespace private var routeGlassNS
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var importSeparated = false
+    private let theme = ThemePalette.default
+
+    var body: some View {
+        GlassEffectContainer(spacing: 8) {
+            if isImporting {
+                RouteImportGlassBar(viewModel: viewModel, glassNS: routeGlassNS, separated: importSeparated) {
+                    isImporting = false
+                }
+            } else {
+                HStack(spacing: 7) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "asterisk").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.terracotta)
+                        Text("Routes").font(FontPalette.serif(size: 14, display: false, medium: true)).foregroundStyle(theme.primaryText)
+                    }
+
+                    RouteAddButton(glassNS: routeGlassNS) { isImporting = true }
+                    Spacer()
+
+                    model()
+                    check()
+                }
+            }
+        }
+        .frame(minHeight: 36, alignment: .top)
+        .controlSize(.small)
+        .animation(reduceMotion ? nil : .spring(duration: 0.49, bounce: 0.24), value: isImporting)
+        .task(id: isImporting) {
+            guard isImporting else { importSeparated = false; return }
+            guard !reduceMotion else { importSeparated = true; return }
+            try? await Task.sleep(for: .milliseconds(205))
+            guard !Task.isCancelled, isImporting else { return }
+            withAnimation(.spring(duration: 0.55, bounce: 0.46)) { importSeparated = true }
+        }
+    }
+}
+
+struct RouteCheckButton: View {
+    let viewModel: ButlerViewModel
+    let usableCount: Int
+    private let theme = ThemePalette.default
+
+    var body: some View {
+        Button { Task { await viewModel.reloadRoutes(force: true) } } label: {
+            let hasExclusions = usableCount < viewModel.routes.count + viewModel.removed.count
+            let total = viewModel.routes.count + viewModel.removed.count
+            HStack(spacing: 4) {
+                Image(systemName: viewModel.verifyingRoutes ? "arrow.trianglehead.2.clockwise" : "checkmark.shield")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(viewModel.verifyingRoutes ? "校验中…" : (viewModel.isOffline ? "离线" : (hasExclusions ? "可用 · \(usableCount)/\(total)" : "校验")))
+                    .font(FontPalette.sans(size: 12)).monospacedDigit().contentTransition(.numericText())
+            }
+            .foregroundStyle(theme.primaryText)
+            .padding(.horizontal, 9).padding(.vertical, 3.5)
+        }
+        .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull()
+        .disabled(viewModel.verifyingRoutes)
+    }
+}
+
 private struct RoutesDashboardCard: View {
     let viewModel: ButlerViewModel
     let onOpenSafeguards: (SafeguardsPayload) -> Void
 
-    @Namespace private var routeGlassNS
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showModelPicker = false
     @State private var isImporting = false
-    @State private var importSeparated = false
     @State private var checkedCLI = false
 
     private let theme = ThemePalette.default
@@ -713,89 +777,50 @@ private struct RoutesDashboardCard: View {
         let usableCount = viewModel.routes.count - activeBanMap.count
 
         VStack(alignment: .leading, spacing: 8) {
-            GlassEffectContainer(spacing: 8) {
-                if isImporting {
-                    RouteImportGlassBar(viewModel: viewModel, glassNS: routeGlassNS, separated: importSeparated) {
-                        isImporting = false
+            RoutesToolbar(viewModel: viewModel, isImporting: $isImporting) {
+                Button { showModelPicker.toggle() } label: {
+                    HStack(spacing: 4.5) {
+                        if viewModel.preferences.enable1M {
+                            Circle().fill(theme.terracotta).frame(width: 5, height: 5)
+                        }
+                        Text(viewModel.currentModelTriggerLabel)
+                            .font(FontPalette.serif(size: 12.5, display: false, medium: true))
+                            .lineLimit(1).minimumScaleFactor(0.9)
+                        if viewModel.preferences.enable1M {
+                            Text("· 1M").font(FontPalette.mono(size: 10.5, medium: true))
+                        }
+                        Spacer(minLength: 3)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(theme.secondaryText)
                     }
-                } else {
-                    HStack(spacing: 7) {
-                        HStack(spacing: 5) {
-                            Image(systemName: "asterisk").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.terracotta)
-                            Text("Routes").font(FontPalette.serif(size: 14, display: false, medium: true)).foregroundStyle(theme.primaryText)
-                        }
-
-                        RouteAddButton(glassNS: routeGlassNS) { isImporting = true }
-                        Spacer()
-
-                        Button { showModelPicker.toggle() } label: {
-                            HStack(spacing: 4.5) {
-                                if viewModel.preferences.enable1M {
-                                    Circle().fill(theme.terracotta).frame(width: 5, height: 5)
-                                }
-                                Text(viewModel.currentModelTriggerLabel)
-                                    .font(FontPalette.serif(size: 12.5, display: false, medium: true))
-                                    .lineLimit(1).minimumScaleFactor(0.9)
-                                if viewModel.preferences.enable1M {
-                                    Text("· 1M").font(FontPalette.mono(size: 10.5, medium: true))
-                                }
-                                Spacer(minLength: 3)
-                                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(theme.secondaryText)
-                            }
-                            .foregroundStyle(theme.primaryText)
-                            .padding(.horizontal, 10).padding(.vertical, 3.5).frame(width: 152)
-                        }
-                        .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull()
-                        .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
-                            ModelPickerPopover(
-                                catalog: viewModel.modelCatalog,
-                                discoveredModels: discoveredModels,
-                                routeCounts: modelRouteCounts,
-                                useModernStyle: viewModel.preferences.modelPickerStyle == "modern",
-                                selectedFamily: Binding(get: { viewModel.preferences.selectedFamily }, set: { viewModel.preferences.selectedFamily = $0 }),
-                                selectedModel: Binding(get: { viewModel.preferences.selectedModel }, set: { viewModel.preferences.selectedModel = $0 }),
-                                enable1M: Binding(get: { viewModel.preferences.enable1M }, set: { viewModel.preferences.enable1M = $0 }),
-                                onChanged: { viewModel.savePreferences() }
-                            )
-                        }
-                        .help("选择 Claude 模型与 1M 上下文窗口")
-
-                        Button { Task { await viewModel.reloadRoutes(force: true) } } label: {
-                            let hasExclusions = !viewModel.removed.isEmpty || !activeBanMap.isEmpty
-                            let total = viewModel.routes.count + viewModel.removed.count
-                            HStack(spacing: 4) {
-                                Image(systemName: viewModel.verifyingRoutes ? "arrow.trianglehead.2.clockwise" : "checkmark.shield")
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text(viewModel.verifyingRoutes ? "校验中…" : (viewModel.isOffline ? "离线" : (hasExclusions ? "可用 · \(usableCount)/\(total)" : "校验")))
-                                    .font(FontPalette.sans(size: 12)).monospacedDigit().contentTransition(.numericText())
-                            }
-                            .foregroundStyle(theme.primaryText)
-                            .padding(.horizontal, 9).padding(.vertical, 3.5)
-                        }
-                        .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull()
-                        .disabled(viewModel.verifyingRoutes)
-                        .rightClickAction {
-                            onOpenSafeguards(SafeguardsPayload(
-                                routes: viewModel.routes,
-                                removed: viewModel.removed,
-                                activeBans: activeBanMap,
-                                selectedModelLabel: viewModel.currentModelTriggerLabel,
-                                enable1M: viewModel.preferences.enable1M
-                            ))
-                        }
-                        .help("左键刷新校验 · 右键展开风控报告")
-                    }
+                    .foregroundStyle(theme.primaryText)
+                    .padding(.horizontal, 10).padding(.vertical, 3.5).frame(width: 152)
                 }
-            }
-            .frame(minHeight: 36, alignment: .top)
-            .controlSize(.small)
-            .animation(reduceMotion ? nil : .spring(duration: 0.49, bounce: 0.24), value: isImporting)
-            .task(id: isImporting) {
-                guard isImporting else { importSeparated = false; return }
-                guard !reduceMotion else { importSeparated = true; return }
-                try? await Task.sleep(for: .milliseconds(205))
-                guard !Task.isCancelled, isImporting else { return }
-                withAnimation(.spring(duration: 0.55, bounce: 0.46)) { importSeparated = true }
+                .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull()
+                .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
+                    ModelPickerPopover(
+                        catalog: viewModel.modelCatalog,
+                        discoveredModels: discoveredModels,
+                        routeCounts: modelRouteCounts,
+                        useModernStyle: viewModel.preferences.modelPickerStyle == "modern",
+                        selectedFamily: Binding(get: { viewModel.preferences.selectedFamily }, set: { viewModel.preferences.selectedFamily = $0 }),
+                        selectedModel: Binding(get: { viewModel.preferences.selectedModel }, set: { viewModel.preferences.selectedModel = $0 }),
+                        enable1M: Binding(get: { viewModel.preferences.enable1M }, set: { viewModel.preferences.enable1M = $0 }),
+                        onChanged: { viewModel.savePreferences() }
+                    )
+                }
+                .help("选择 Claude 模型与 1M 上下文窗口")
+            } check: {
+                RouteCheckButton(viewModel: viewModel, usableCount: usableCount)
+                    .rightClickAction {
+                        onOpenSafeguards(SafeguardsPayload(
+                            routes: viewModel.routes,
+                            removed: viewModel.removed,
+                            activeBans: activeBanMap,
+                            selectedModelLabel: viewModel.currentModelTriggerLabel,
+                            enable1M: viewModel.preferences.enable1M
+                        ))
+                    }
+                    .help("左键刷新校验 · 右键展开风控报告")
             }
 
             if viewModel.routes.isEmpty {

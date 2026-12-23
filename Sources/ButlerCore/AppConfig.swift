@@ -55,8 +55,8 @@ public struct AppConfig: Sendable, Equatable {
     public static let current = AppConfig(
         bundleIdentifier: "io.github.claudecodebutler.app",
         displayName: "Claude Code 管家",
-        shortVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0",
-        buildNumber: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "5",
+        shortVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.1",
+        buildNumber: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "6",
         minimumMacOSVersion: "26.0",
         update: UpdateConfig(
             githubRepository: "kunkunnaichun/claude-code-butler",
