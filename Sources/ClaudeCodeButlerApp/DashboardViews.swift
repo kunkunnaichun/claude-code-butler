@@ -755,6 +755,7 @@ private struct MergedSettingsSurface: View {
 struct RoutesToolbar<Model: View, Check: View>: View {
     let viewModel: ButlerViewModel
     @Binding var isImporting: Bool
+    var showsTitle = true
     @ViewBuilder let model: () -> Model
     @ViewBuilder let check: () -> Check
     @Namespace private var routeGlassNS
@@ -770,7 +771,7 @@ struct RoutesToolbar<Model: View, Check: View>: View {
                 }
             } else {
                 HStack(spacing: 7) {
-                    HStack(spacing: 5) {
+                    if showsTitle {
                         Image(systemName: "asterisk").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.terracotta)
                         Text("Routes").font(FontPalette.serif(size: 14, display: false, medium: true)).foregroundStyle(theme.primaryText)
                     }
