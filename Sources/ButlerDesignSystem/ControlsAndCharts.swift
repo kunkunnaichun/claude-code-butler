@@ -86,7 +86,8 @@ public struct ButlerGlassActionStyle: ButtonStyle {
             return (hovering ? Glass.regular.tint(.white.opacity(0.08)) : Glass.regular).interactive()
         }()
         configuration.label
-            .shadow(color: isPaused ? .clear : .black.opacity(0.32), radius: 1, y: 0.5)
+            .environment(\.colorScheme, .dark)
+            .shadow(color: isPaused ? .clear : .black.opacity(0.42), radius: 1.4, y: 0.5)
             .contentShape(Rectangle())
             .background {
                 if routeTile && paused > 0 {
@@ -103,6 +104,7 @@ public struct ButlerGlassActionStyle: ButtonStyle {
                 }
             }
             .glassEffect(glass, in: shape)
+            .environment(\.colorScheme, (isPaused || highlight) ? .dark : .light)
             .overlay {
                 if routeTile && isPaused {
                     shape.strokeBorder(Color.black.opacity(0.14 * Double(paused)), lineWidth: 0.65)

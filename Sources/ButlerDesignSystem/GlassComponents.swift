@@ -129,6 +129,29 @@ public struct GlassControlButtonStyle: ButtonStyle {
     }
 }
 
+private struct ButlerCardBackingModifier: ViewModifier {
+    let tint: Color
+    let active: Bool
+    let useGlassContainer: Bool
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        if active && useGlassContainer {
+            content.butlerPanelGlass(tint, active: true, cornerRadius: cornerRadius)
+        } else if active {
+            content.background {
+                let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(tint)
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
 public extension View {
     func glassControlRim(color: Color = .white, intensity: Double = 1, radii: RectangleCornerRadii? = nil) -> some View {
         overlay {
@@ -165,14 +188,12 @@ public extension View {
             .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
             .foregroundStyle(theme.primaryText)
             .environment(\.colorScheme, .dark)
-            .butlerPanelGlass(glassTint, active: isGlassActive && useGlassContainer, cornerRadius: cornerRadius)
-            .background {
-                if isGlassActive && !useGlassContainer {
-                    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    shape.fill(glassTint)
-                        .background(.ultraThinMaterial, in: shape)
-                }
-            }
+            .modifier(ButlerCardBackingModifier(
+                tint: glassTint,
+                active: isGlassActive,
+                useGlassContainer: useGlassContainer,
+                cornerRadius: cornerRadius
+            ))
             .overlay {
                 if isGlassActive && borderOpacity > 0.01 {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

@@ -20,7 +20,7 @@ public struct ThemePalette: Sendable {
     public var subtleRule: Color { .white.opacity(0.14) }
 
     public var cardTint: Color {
-        Color(red: 0.24, green: 0.13, blue: 0.10).opacity(0.64)
+        Color(red: 0.28, green: 0.15, blue: 0.11).opacity(0.46)
     }
 
     public var trendTint: Color {

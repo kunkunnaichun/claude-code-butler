@@ -799,9 +799,12 @@ struct RouteCheckButton: View {
                     .font(FontPalette.sans(size: 12)).monospacedDigit().contentTransition(.numericText())
             }
             .foregroundStyle(theme.primaryText)
+            .shadow(color: .black.opacity(0.40), radius: 1.4, y: 0.5)
             .padding(.horizontal, 9).padding(.vertical, 3.5)
         }
-        .buttonStyle(.glass).buttonBorderShape(.capsule).elasticPull()
+        .buttonStyle(.glass).buttonBorderShape(.capsule)
+        .environment(\.colorScheme, .light)
+        .elasticPull()
         .disabled(viewModel.verifyingRoutes)
     }
 }
@@ -861,9 +864,12 @@ private struct RoutesDashboardCard: View {
                         Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(theme.secondaryText)
                     }
                     .foregroundStyle(theme.primaryText)
+                    .shadow(color: .black.opacity(0.40), radius: 1.4, y: 0.5)
                     .padding(.horizontal, 10).padding(.vertical, 3.5).frame(width: 152)
                 }
-                .buttonStyle(.glass).buttonBorderShape(.capsule).elasticPull()
+                .buttonStyle(.glass).buttonBorderShape(.capsule)
+                .environment(\.colorScheme, .light)
+                .elasticPull()
                 .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
                     ModelPickerPopover(
                         catalog: viewModel.modelCatalog,

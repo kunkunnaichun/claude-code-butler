@@ -78,7 +78,7 @@ struct DesktopDashboard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let theme = ThemePalette.default
     private let peachTint = Color(red: 0.62, green: 0.42, blue: 0.30)
-    private let lowerCardTint = Color(red: 0.22, green: 0.13, blue: 0.10).opacity(0.66)
+    private let lowerCardTint = Color(red: 0.26, green: 0.15, blue: 0.11).opacity(0.48)
 
     private func triggerMorphBridge() {
         morphTask?.cancel()
@@ -201,12 +201,15 @@ struct DesktopDashboard: View {
                                 .foregroundStyle(theme.secondaryText)
                         }
                         .foregroundStyle(theme.primaryText)
+                        .shadow(color: .black.opacity(0.40), radius: 1.4, y: 0.5)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 3.5)
                         .frame(width: 152)
                     }
                     .menuStyle(.button).menuIndicator(.hidden)
-                    .buttonStyle(.glass).buttonBorderShape(.capsule).elasticPull()
+                    .buttonStyle(.glass).buttonBorderShape(.capsule)
+                    .environment(\.colorScheme, .light)
+                    .elasticPull()
                     .help("选择桌面默认模型")
                 } check: {
                     RouteCheckButton(viewModel: viewModel, usableCount: usableCount)
@@ -312,11 +315,13 @@ struct DesktopDashboard: View {
             if installed, let title = status?.title {
                 Text(title)
                     .font(FontPalette.sans(size: 11, medium: true))
-                    .foregroundStyle(theme.secondaryText)
+                    .foregroundStyle(theme.primaryText)
+                    .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
                     .lineLimit(1)
                     .padding(.horizontal, 9)
                     .frame(height: 22)
                     .glassEffect(.regular, in: .capsule)
+                    .environment(\.colorScheme, .light)
             }
 
             Spacer(minLength: 4)
@@ -385,9 +390,11 @@ struct DesktopDashboard: View {
                         }
                         Spacer(minLength: 2)
                     }
+                    .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
                     .padding(.horizontal, 11)
                     .frame(height: 31)
                     .glassEffect(.regular, in: .capsule)
+                    .environment(\.colorScheme, .light)
                     .glassEffectID("dock-primary", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .help(choice.host ?? choice.title)
@@ -425,12 +432,13 @@ struct DesktopDashboard: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.32), radius: 1, y: 0.5)
+                            .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
                             .frame(width: 31, height: 31)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: .circle)
+                    .environment(\.colorScheme, .light)
                     .glassEffectID("dock-orb", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -454,12 +462,13 @@ struct DesktopDashboard: View {
                                     .font(FontPalette.sans(size: 12, medium: true))
                             }
                             .foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.32), radius: 1, y: 0.5)
+                            .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
                             .padding(.horizontal, 12)
                             .frame(height: 31)
                         }
                         .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: .capsule)
+                        .environment(\.colorScheme, .light)
                         .glassEffectID("dock-primary", in: dockGlassNS)
                         .glassEffectTransition(.matchedGeometry)
                         .elasticPull()
@@ -486,12 +495,13 @@ struct DesktopDashboard: View {
                                     .font(FontPalette.sans(size: 12, medium: true))
                             }
                             .foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.32), radius: 1, y: 0.5)
+                            .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
                             .padding(.horizontal, 12)
                             .frame(height: 31)
                         }
                         .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: .capsule)
+                        .environment(\.colorScheme, .light)
                         .glassEffectID("dock-secondary", in: dockGlassNS)
                         .glassEffectTransition(.matchedGeometry)
                         .elasticPull()
@@ -506,13 +516,14 @@ struct DesktopDashboard: View {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.32), radius: 1, y: 0.5)
+                            .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
                             .rotationEffect(.degrees(refreshSpin))
                             .frame(width: 31, height: 31)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: .circle)
+                    .environment(\.colorScheme, .light)
                     .glassEffectID("dock-orb", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
