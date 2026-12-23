@@ -80,9 +80,11 @@ public struct ButlerGlassActionStyle: ButtonStyle {
         let shape = Capsule(style: .continuous)
         let theme = ThemePalette.default
         let isPaused = paused > 0.01
-        let tint = highlight
-            ? theme.terracotta.opacity(hovering ? 0.42 : 0.34)
-            : (isPaused ? Color.clear : (routeTile ? theme.tileGlassTint(hovering: hovering) : Color.white.opacity(hovering ? 0.14 : 0.07)))
+        let glass: Glass = {
+            if isPaused { return .identity }
+            if highlight { return .regular.tint(theme.terracotta.opacity(hovering ? 0.44 : 0.34)).interactive() }
+            return (hovering ? Glass.regular.tint(.white.opacity(0.08)) : Glass.regular).interactive()
+        }()
         configuration.label
             .shadow(color: isPaused ? .clear : .black.opacity(0.28), radius: 1, y: 0.5)
             .contentShape(Rectangle())
@@ -100,25 +102,11 @@ public struct ButlerGlassActionStyle: ButtonStyle {
                     }
                 }
             }
-            .glassEffect(isPaused ? .identity : .clear.tint(tint).interactive(), in: shape)
+            .glassEffect(glass, in: shape)
             .overlay {
                 if routeTile && isPaused {
                     shape.strokeBorder(Color.black.opacity(0.14 * Double(paused)), lineWidth: 0.65)
                         .allowsHitTesting(false).accessibilityHidden(true)
-                } else {
-                    shape.strokeBorder(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .white.opacity(hovering ? 0.46 : (highlight ? 0.40 : 0.32)), location: 0.0),
-                                .init(color: .white.opacity(hovering ? 0.12 : 0.08), location: 0.48),
-                                .init(color: .white.opacity(hovering ? 0.26 : 0.18), location: 1.0)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.75
-                    )
-                    .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .overlay {

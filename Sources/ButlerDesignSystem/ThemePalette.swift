@@ -20,7 +20,7 @@ public struct ThemePalette: Sendable {
     public var subtleRule: Color { .white.opacity(0.14) }
 
     public var cardTint: Color {
-        Color(red: 0.36, green: 0.17, blue: 0.12).opacity(0.56)
+        Color(red: 0.25, green: 0.13, blue: 0.10).opacity(0.70)
     }
 
     public var trendTint: Color {
@@ -41,7 +41,7 @@ public struct ThemePalette: Sendable {
     }
 
     public func tileGlassTint(hovering: Bool) -> Color {
-        Color.white.opacity(hovering ? 0.14 : 0.065)
+        Color.white.opacity(hovering ? 0.10 : 0.02)
     }
 
     public init() {}

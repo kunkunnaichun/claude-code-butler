@@ -801,7 +801,7 @@ struct RouteCheckButton: View {
             .foregroundStyle(theme.primaryText)
             .padding(.horizontal, 9).padding(.vertical, 3.5)
         }
-        .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull()
+        .buttonStyle(.glass).buttonBorderShape(.capsule).elasticPull()
         .disabled(viewModel.verifyingRoutes)
     }
 }
@@ -863,7 +863,7 @@ private struct RoutesDashboardCard: View {
                     .foregroundStyle(theme.primaryText)
                     .padding(.horizontal, 10).padding(.vertical, 3.5).frame(width: 152)
                 }
-                .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull()
+                .buttonStyle(.glass).buttonBorderShape(.capsule).elasticPull()
                 .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
                     ModelPickerPopover(
                         catalog: viewModel.modelCatalog,

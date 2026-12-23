@@ -78,7 +78,7 @@ struct DesktopDashboard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let theme = ThemePalette.default
     private let peachTint = Color(red: 0.64, green: 0.44, blue: 0.31)
-    private let lowerCardTint = Color(red: 0.31, green: 0.19, blue: 0.13).opacity(0.64)
+    private let lowerCardTint = Color(red: 0.23, green: 0.14, blue: 0.10).opacity(0.72)
 
     private func triggerMorphBridge() {
         morphTask?.cancel()
@@ -206,7 +206,7 @@ struct DesktopDashboard: View {
                         .frame(width: 152)
                     }
                     .menuStyle(.button).menuIndicator(.hidden)
-                    .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull()
+                    .buttonStyle(.glass).buttonBorderShape(.capsule).elasticPull()
                     .help("选择桌面默认模型")
                 } check: {
                     RouteCheckButton(viewModel: viewModel, usableCount: usableCount)
@@ -316,8 +316,7 @@ struct DesktopDashboard: View {
                     .lineLimit(1)
                     .padding(.horizontal, 9)
                     .frame(height: 22)
-                    .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)), in: .capsule)
-                    .glassControlRim(intensity: 0.78)
+                    .glassEffect(.regular, in: .capsule)
             }
 
             Spacer(minLength: 4)
@@ -388,8 +387,7 @@ struct DesktopDashboard: View {
                     }
                     .padding(.horizontal, 11)
                     .frame(height: 31)
-                    .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)), in: .capsule)
-                    .glassControlRim(intensity: 0.80)
+                    .glassEffect(.regular, in: .capsule)
                     .glassEffectID("dock-primary", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .help(choice.host ?? choice.title)
@@ -414,10 +412,9 @@ struct DesktopDashboard: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(
-                        .clear.tint((choice.isDestructive ? Color.orange : theme.terracotta).opacity(0.36)).interactive(),
+                        .regular.tint((choice.isDestructive ? Color.orange : theme.terracotta).opacity(0.38)).interactive(),
                         in: .capsule
                     )
-                    .glassControlRim(intensity: 0.90)
                     .glassEffectID("dock-secondary", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -432,8 +429,7 @@ struct DesktopDashboard: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .circle)
-                    .glassControlRim(intensity: 0.82)
+                    .glassEffect(.regular.interactive(), in: .circle)
                     .glassEffectID("dock-orb", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -462,8 +458,7 @@ struct DesktopDashboard: View {
                             .frame(height: 31)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .capsule)
-                        .glassControlRim(intensity: 0.80)
+                        .glassEffect(.regular.interactive(), in: .capsule)
                         .glassEffectID("dock-primary", in: dockGlassNS)
                         .glassEffectTransition(.matchedGeometry)
                         .elasticPull()
@@ -495,8 +490,7 @@ struct DesktopDashboard: View {
                             .frame(height: 31)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .capsule)
-                        .glassControlRim(intensity: 0.80)
+                        .glassEffect(.regular.interactive(), in: .capsule)
                         .glassEffectID("dock-secondary", in: dockGlassNS)
                         .glassEffectTransition(.matchedGeometry)
                         .elasticPull()
@@ -516,8 +510,7 @@ struct DesktopDashboard: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .circle)
-                    .glassControlRim(intensity: 0.82)
+                    .glassEffect(.regular.interactive(), in: .circle)
                     .glassEffectID("dock-orb", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -563,12 +556,7 @@ struct DesktopDashboard: View {
         }
         .padding(.horizontal, 11)
         .frame(height: 28)
-        .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)), in: .capsule)
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(tint.opacity(0.32), lineWidth: 0.65)
-                .allowsHitTesting(false)
-        }
+        .glassEffect(.regular.tint(tint.opacity(0.16)), in: .capsule)
     }
 
     private func connection(_ route: RouteEntry, _ chosen: String?) throws -> DesktopGateway {
