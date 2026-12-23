@@ -30,6 +30,10 @@ let package = Package(
             dependencies: ["ButlerCore", "ButlerDesignSystem"]
         ),
         .testTarget(
+            name: "ButlerDesignSystemTests",
+            dependencies: ["ButlerDesignSystem"]
+        ),
+        .testTarget(
             name: "ButlerCoreTests",
             dependencies: ["ButlerCore"]
         )

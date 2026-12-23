@@ -67,7 +67,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     private var currentContent: NSView?
     private var dragGlass: CapsuleDragGlass?
     private var outsideClickMonitor: Any?
-    private var contentPlacement: (top: NSLayoutConstraint, x: NSLayoutConstraint, width: NSLayoutConstraint, height: NSLayoutConstraint)?
+    private var contentPlacement: (top: NSLayoutConstraint, x: NSLayoutConstraint, width: NSLayoutConstraint)?
     private var menuFlight: (frame: NSRect, anchor: NSPoint)?
     private var menuAnimationID = 0
     private var menuGlass: MenuGlass? {
@@ -407,6 +407,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
                 onToggleWide: { [weak self] wide in self?.setWide(wide) },
                 onDesktopHeight: { [weak self] height in
                     guard let self, self.expanded, !self.wideReport else { return }
+                    self.updateGlassTransmission()
                     if let height { self.measuredDesktopHeight = min(672, max(320, height + 112)) }
                     self.setWide(false)
                 }
@@ -434,16 +435,20 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
 
     @discardableResult
     private func place(_ view: NSView, size: NSSize, top: CGFloat = 0, x: CGFloat = 0)
-    -> (top: NSLayoutConstraint, x: NSLayoutConstraint, width: NSLayoutConstraint, height: NSLayoutConstraint) {
+    -> (top: NSLayoutConstraint, x: NSLayoutConstraint, width: NSLayoutConstraint) {
         view.translatesAutoresizingMaskIntoConstraints = false
         contentStage.addSubview(view)
         let topConstraint = view.topAnchor.constraint(equalTo: contentStage.topAnchor, constant: top)
         let xConstraint = view.centerXAnchor.constraint(equalTo: contentStage.centerXAnchor, constant: x)
         let widthConstraint = view.widthAnchor.constraint(equalToConstant: size.width)
-        let heightConstraint = view.heightAnchor.constraint(equalToConstant: size.height)
+        // A floating dashboard must track the live panel bounds. Taking the
+        // final height on the first animation frame clips the footer on open.
+        let heightConstraint = expanded
+            ? view.heightAnchor.constraint(equalTo: contentStage.heightAnchor)
+            : view.heightAnchor.constraint(equalToConstant: size.height)
         NSLayoutConstraint.activate([topConstraint, xConstraint, widthConstraint, heightConstraint])
         contentStage.layoutSubtreeIfNeeded()
-        return (topConstraint, xConstraint, widthConstraint, heightConstraint)
+        return (topConstraint, xConstraint, widthConstraint)
     }
 
     private func setWide(_ wide: Bool) {
@@ -451,16 +456,16 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
               let (screen, anchor, _) = panelAnchor(),
               let placement = contentPlacement else { return }
         wideReport = wide
+        updateGlassTransmission()
         let targetWidth = wide ? min(840, screen.visibleFrame.width - 24) : min(dashboardSize.width, screen.visibleFrame.width - 16)
         let targetHeight = min(wide ? 620 : dashboardSize.height, max(240, screen.visibleFrame.height - 16))
         let size = NSSize(width: targetWidth, height: targetHeight)
-        guard placement.width.constant != targetWidth || placement.height.constant != targetHeight else { return }
+        guard placement.width.constant != targetWidth || panel.frame.height != targetHeight else { return }
         let targetFrame = position(size, anchor: anchor, bounds: screen.visibleFrame)
 
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             panel.setFrame(targetFrame, display: true, animate: false)
             placement.width.constant = size.width
-            placement.height.constant = size.height
             contentStage.layoutSubtreeIfNeeded()
             restorePanelSurface(visible: true)
             return
@@ -468,7 +473,6 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
 
         // Resize the window frame and Auto Layout constraints together so SwiftUI expands cleanly edge-to-edge.
         placement.width.constant = size.width
-        placement.height.constant = size.height
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.28
             context.timingFunction = CAMediaTimingFunction(controlPoints: 0.24, 0.72, 0.26, 1)
@@ -617,6 +621,14 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
         let surface = capsule?.transferGlass() ?? CapsuleGlassSurface()
         surface.mount(in: panelSurface, radius: 30, includesHeader: true)
         expandedGlass = surface
+        updateGlassTransmission()
+    }
+
+    /// The desktop lenses need the detail behind the panel. Keep the outer glass
+    /// for the rim and header, but avoid blurring the scene a second time.
+    private func updateGlassTransmission() {
+        let clearDesktop = viewModel.desktopSelected && !viewModel.showSettings && !wideReport
+        expandedGlass?.material.alphaValue = clearDesktop ? 0.30 : 1
     }
 
     private func animateFrostedHeader(expanding: Bool) {
@@ -634,6 +646,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
 
     private func returnExpandedGlass(to capsule: ElasticCapsuleView?) {
         guard let expandedGlass else { return }
+        expandedGlass.material.alphaValue = 1
         expandedGlass.detach()
         capsule?.receiveGlass(expandedGlass)
         self.expandedGlass = nil

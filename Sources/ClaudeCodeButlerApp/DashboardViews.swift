@@ -9,6 +9,7 @@ struct MainDashboardView: View {
     let onToggleWide: (Bool) -> Void
     var onDesktopHeight: (CGFloat?) -> Void = { _ in }
     @State private var desktopHeight: CGFloat = 0
+    @Environment(\.accessibilityReduceTransparency) private var opaqueDesktop
 
     @State private var lowerCardsFusing = false
     @State private var lowerContentVisible = true
@@ -81,6 +82,14 @@ struct MainDashboardView: View {
                                             viewModel.activeSafeguards = payload
                                         }
                                         onToggleWide(true)
+                                    },
+                                    revealControls: {
+                                        DispatchQueue.main.async {
+                                            guard desktopHeight > scrollFrame.height + 1 else { return }
+                                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                                                scrollProxy.scrollTo("desktop-controls", anchor: .bottom)
+                                            }
+                                        }
                                     }
                                 )
                                     .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { desktopHeight = $0 }
@@ -161,6 +170,19 @@ struct MainDashboardView: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background {
+                    if viewModel.desktopSelected && !viewModel.showSettings && viewModel.activeSafeguards == nil {
+                        LinearGradient(stops: [
+                            .init(color: Color(red: 0.16, green: 0.10, blue: 0.07).opacity(0.64), location: 0),
+                            .init(color: .black.opacity(0.31), location: 0.26),
+                            .init(color: .black.opacity(0.24), location: 0.77),
+                            .init(color: Color(red: 0.15, green: 0.09, blue: 0.055).opacity(0.67), location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                        .background(opaqueDesktop ? theme.espresso : .clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                        .allowsHitTesting(false)
+                    }
+                }
 
                 // Shared native Liquid Glass dock: both the fused tinted Settings panel and the
                 // circular settings/× button live as direct siblings inside one GlassEffectContainer,
@@ -760,6 +782,7 @@ struct RoutesToolbar<Model: View, Check: View>: View {
                     if showsTitle {
                         Image(systemName: "asterisk").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.terracotta)
                         Text("Routes").font(FontPalette.serif(size: 14, display: false, medium: true)).foregroundStyle(theme.primaryText)
+                            .shadow(color: .black.opacity(viewModel.desktopSelected ? 0.62 : 0), radius: 1.6, y: 0.7)
                     }
 
                     RouteAddButton(glassNS: routeGlassNS) { isImporting = true }
@@ -802,8 +825,8 @@ struct RouteCheckButton: View {
             .shadow(color: .black.opacity(0.40), radius: 1.4, y: 0.5)
             .padding(.horizontal, 9).padding(.vertical, 3.5)
         }
-        .buttonStyle(.glass).buttonBorderShape(.capsule)
-        .environment(\.colorScheme, .light)
+        .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule)
+        .environment(\.colorScheme, .dark)
         .elasticPull()
         .disabled(viewModel.verifyingRoutes)
     }
@@ -867,8 +890,8 @@ private struct RoutesDashboardCard: View {
                     .shadow(color: .black.opacity(0.40), radius: 1.4, y: 0.5)
                     .padding(.horizontal, 10).padding(.vertical, 3.5).frame(width: 152)
                 }
-                .buttonStyle(.glass).buttonBorderShape(.capsule)
-                .environment(\.colorScheme, .light)
+                .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule)
+                .environment(\.colorScheme, .dark)
                 .elasticPull()
                 .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
                     ModelPickerPopover(

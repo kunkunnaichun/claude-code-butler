@@ -60,6 +60,7 @@ private struct DesktopChoice: Identifiable, Equatable {
 struct DesktopDashboard: View {
     let viewModel: ButlerViewModel
     let onOpenSafeguards: (SafeguardsPayload) -> Void
+    var revealControls: () -> Void = {}
 
     @State private var status: DesktopStatus?
     @State private var desktopURL: URL?
@@ -71,14 +72,19 @@ struct DesktopDashboard: View {
     @State private var selectedModel: String?
     @State private var refreshSpin = 0.0
     @State private var pulseRunning = false
+    @State private var hoveredAction: DesktopGlassTools.Tool?
+    @State private var toolsOpen = true
     @State private var morphBridged = false
     @State private var morphTask: Task<Void, Never>?
     @Namespace private var dockGlassNS
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let theme = ThemePalette.default
-    private let peachTint = Color(red: 0.62, green: 0.42, blue: 0.30)
-    private let lowerCardTint = Color(red: 0.26, green: 0.15, blue: 0.11).opacity(0.48)
+    private let peachTint = Color(red: 1, green: 0.72, blue: 0.49)
+    @Environment(\.colorSchemeContrast) private var contrast
+    private var lowerCardTint: Color {
+        Color(red: 0.24, green: 0.105, blue: 0.055).opacity(contrast == .increased ? 0.66 : 0.38)
+    }
 
     private func triggerMorphBridge() {
         morphTask?.cancel()
@@ -124,6 +130,7 @@ struct DesktopDashboard: View {
         notice = nil
         triggerMorphBridge()
         withAnimation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.24)) {
+            hoveredAction = nil
             pendingChoice = next
         }
     }
@@ -159,6 +166,9 @@ struct DesktopDashboard: View {
     var body: some View {
         let available = orderedModels(from: viewModel.routes.flatMap { (try? gateway($0).models) ?? [] })
         let chosen = selectedModel.flatMap { available.contains($0) ? $0 : nil }
+        let following = viewModel.routes.first { $0.id == status?.routeID }
+            .flatMap { try? gateway($0).models.first }
+        let modelTitle = (chosen ?? following).map { ModelCatalog.formatDisplayName($0) } ?? "跟随线路"
         let usableCount = viewModel.routes.filter { (try? connection($0, chosen)) != nil }.count
         let banMap = viewModel.activeBanMap()
         let activeInfo = notice ?? viewModel.desktopMessage
@@ -171,7 +181,6 @@ struct DesktopDashboard: View {
         let needsRepair = status?.needsRepair == true
 
         VStack(alignment: .leading, spacing: 9) {
-            // 1. Top Routes card — exact 1:1 layout and muscle memory with Terminal mode (`RoutesToolbar` + 2-column grid)
             VStack(alignment: .leading, spacing: 8) {
                 RoutesToolbar(viewModel: viewModel, isImporting: $importing) {
                     Menu {
@@ -191,7 +200,7 @@ struct DesktopDashboard: View {
                         }
                     } label: {
                         HStack(spacing: 4.5) {
-                            Text(chosen.map { ModelCatalog.formatDisplayName($0) } ?? "跟随线路")
+                            Text(modelTitle)
                                 .font(FontPalette.serif(size: 12.5, display: false, medium: true))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.9)
@@ -207,10 +216,10 @@ struct DesktopDashboard: View {
                         .frame(width: 152)
                     }
                     .menuStyle(.button).menuIndicator(.hidden)
-                    .buttonStyle(.glass).buttonBorderShape(.capsule)
-                    .environment(\.colorScheme, .light)
+                    .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule)
+                    .environment(\.colorScheme, .dark)
                     .elasticPull()
-                    .help("选择桌面默认模型")
+                    .help(chosen == nil ? "跟随线路 · " + modelTitle : "选择桌面默认模型")
                 } check: {
                     RouteCheckButton(viewModel: viewModel, usableCount: usableCount)
                         .rightClickAction {
@@ -232,33 +241,40 @@ struct DesktopDashboard: View {
                                 ProgressView().controlSize(.small)
                                 Text("正在校验线路…").foregroundStyle(theme.secondaryText)
                             } else {
-                                Text("点击 ＋ 导入线路，或在下方使用官方登录。")
+                                Text(installed ? "点击 ＋ 导入线路，或在下方使用官方登录。" : "点击 ＋ 导入线路，安装 Claude 后即可使用。")
                                     .foregroundStyle(theme.secondaryText)
                             }
                         }
+                        .shadow(color: .black.opacity(0.55), radius: 1.4, y: 0.5)
                         .padding(.vertical, 4)
                     }
                 } else {
-                    LazyVGrid(columns: [GridItem(.flexible(minimum: 100), spacing: 8), GridItem(.flexible(minimum: 100), spacing: 8)], spacing: 7) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 2), spacing: 12) {
                         ForEach(viewModel.routes) { route in
                             tile(route, chosen: chosen)
                         }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 5)
 
                     if usableCount == 0 {
-                        Text("当前全部线路不可直连桌面端，请点击右上角「校验」刷新，或切换模型。")
-                            .font(FontPalette.sans(size: 11.5, medium: true))
-                            .foregroundStyle(theme.terracotta)
+                        feedbackGlassPill(
+                            icon: "exclamationmark.circle.fill", tint: .orange,
+                            text: "当前线路均不可直连桌面端，请点「校验」刷新或切换模型。", dismissible: false
+                        )
                     }
                 }
 
                 if let error = viewModel.routeError {
-                    Text(error).font(FontPalette.sans(size: 11.5)).foregroundStyle(theme.terracotta)
+                    Text(error)
+                        .font(FontPalette.sans(size: 11.5, medium: true))
+                        .shadow(color: .black.opacity(0.68), radius: 1.5, y: 0.6)
+                        .padding(.horizontal, 11).padding(.vertical, 6)
+                        .background(.black.opacity(0.23), in: RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .butlerCrystalCard(theme, useGlassContainer: false)
+            .butlerCrystalCard(theme, tint: lowerCardTint, useGlassContainer: false)
 
-            // 2. Lower Claude Desktop Card — warm crystal glass card + GIF-style in-place metaball morphing dock
             VStack(alignment: .leading, spacing: 10) {
                 desktopCardHeader(installed: installed, needsRepair: needsRepair)
 
@@ -279,7 +295,10 @@ struct DesktopDashboard: View {
                 }
             }
             .butlerCrystalCard(theme, tint: lowerCardTint, useGlassContainer: false)
+            .id("desktop-controls")
         }
+        .onChange(of: pendingChoice?.id) { _, _ in revealControls() }
+        .onChange(of: toolsOpen) { _, showing in if showing { revealControls() } }
         .font(FontPalette.sans(size: 12))
         .foregroundStyle(theme.primaryText)
         .disabled(viewModel.switchingDesktop)
@@ -310,18 +329,19 @@ struct DesktopDashboard: View {
                 .foregroundStyle(theme.terracotta)
             Text("Claude Desktop")
                 .font(FontPalette.serif(size: 14, display: false, medium: true))
+                .shadow(color: .black.opacity(0.62), radius: 1.6, y: 0.7)
                 .foregroundStyle(theme.primaryText)
 
             if installed, let title = status?.title {
                 Text(title)
                     .font(FontPalette.sans(size: 11, medium: true))
                     .foregroundStyle(theme.primaryText)
-                    .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
+                    .shadow(color: .black.opacity(0.60), radius: 1.4, y: 0.5)
                     .lineLimit(1)
                     .padding(.horizontal, 9)
                     .frame(height: 22)
-                    .glassEffect(.regular, in: .capsule)
-                    .environment(\.colorScheme, .light)
+                    .background(.black.opacity(0.14), in: Capsule())
+                    .clearLensEdge()
             }
 
             Spacer(minLength: 4)
@@ -344,6 +364,7 @@ struct DesktopDashboard: View {
                     .foregroundStyle(theme.primaryText)
                     .padding(.horizontal, 12)
                     .frame(height: 26)
+                    .background(.black.opacity(0.16), in: Capsule())
                 }
                 .buttonStyle(ButlerGlassActionStyle(highlight: true))
                 .elasticPull()
@@ -362,6 +383,7 @@ struct DesktopDashboard: View {
                     .foregroundStyle(theme.primaryText)
                     .padding(.horizontal, 12)
                     .frame(height: 26)
+                    .background(.black.opacity(0.16), in: Capsule())
                 }
                 .buttonStyle(ButlerGlassActionStyle(highlight: true))
                 .elasticPull()
@@ -371,165 +393,115 @@ struct DesktopDashboard: View {
     }
 
     private func desktopMorphDock(installed: Bool) -> some View {
-        GlassEffectContainer(spacing: morphBridged ? 26 : 8) {
-            HStack(spacing: 8) {
-                if let choice = pendingChoice {
-                    HStack(spacing: 7) {
-                        Image(systemName: choice.icon)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(choice.isDestructive ? Color.orange : theme.terracotta)
-                        Text(choice.title)
-                            .font(FontPalette.sans(size: 12, medium: true))
-                            .foregroundStyle(theme.primaryText)
-                            .lineLimit(1)
-                        if let detail = choice.detail {
-                            Text(detail)
-                                .font(FontPalette.mono(size: 10.5))
-                                .foregroundStyle(theme.secondaryText)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 2)
-                    }
-                    .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
-                    .padding(.horizontal, 11)
-                    .frame(height: 31)
-                    .glassEffect(.regular, in: .capsule)
-                    .environment(\.colorScheme, .light)
-                    .glassEffectID("dock-primary", in: dockGlassNS)
-                    .glassEffectTransition(.matchedGeometry)
-                    .help(choice.host ?? choice.title)
-
-                    Button {
-                        let action = choice.action
-                        dismissChoice()
-                        notice = nil
-                        viewModel.applyDesktop(action)
-                    } label: {
-                        HStack(spacing: 4.5) {
-                            Image(systemName: choice.isDestructive ? "arrow.uturn.backward" : "checkmark")
-                                .font(.system(size: 10, weight: .bold))
-                            Text(choice.isDestructive ? "确认恢复" : "应用并重启")
-                                .font(FontPalette.sans(size: 12, medium: true))
-                        }
-                        .foregroundStyle(theme.primaryText)
-                        .shadow(color: .black.opacity(0.32), radius: 1, y: 0.5)
-                        .padding(.horizontal, 12)
-                        .frame(height: 31)
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(
-                        .regular.tint((choice.isDestructive ? Color.orange : peachTint).opacity(0.75)).interactive(),
-                        in: .capsule
-                    )
-                    .glassEffectID("dock-secondary", in: dockGlassNS)
-                    .glassEffectTransition(.matchedGeometry)
-                    .elasticPull()
-
-                    Button {
-                        dismissChoice()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
-                            .frame(width: 31, height: 31)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .environment(\.colorScheme, .light)
-                    .glassEffectID("dock-orb", in: dockGlassNS)
-                    .glassEffectTransition(.matchedGeometry)
-                    .elasticPull()
-                } else {
-                    if installed {
-                        Button {
-                            stageChoice(DesktopChoice(
-                                icon: "person.crop.circle",
-                                title: "官方登录",
-                                detail: "退出并重启 Claude",
-                                host: nil,
-                                routeID: nil,
-                                isDestructive: false,
-                                action: .official
-                            ))
-                        } label: {
-                            HStack(spacing: 5.5) {
-                                Image(systemName: "person.crop.circle")
-                                    .font(.system(size: 11.5, weight: .medium))
-                                Text("官方登录")
-                                    .font(FontPalette.sans(size: 12, medium: true))
-                            }
-                            .foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
-                            .padding(.horizontal, 12)
-                            .frame(height: 31)
-                        }
-                        .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .environment(\.colorScheme, .light)
-                        .glassEffectID("dock-primary", in: dockGlassNS)
-                        .glassEffectTransition(.matchedGeometry)
-                        .elasticPull()
-                        .disabled(status == nil)
-                        .opacity(status == nil ? 0.45 : 1)
-                    }
-
-                    if status?.canRestore == true {
-                        Button {
-                            stageChoice(DesktopChoice(
-                                icon: "arrow.uturn.backward",
-                                title: "恢复原配置",
-                                detail: "移除管家凭据并重启",
-                                host: nil,
-                                routeID: nil,
-                                isDestructive: true,
-                                action: .restore
-                            ))
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "arrow.uturn.backward")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                Text("恢复原配置")
-                                    .font(FontPalette.sans(size: 12, medium: true))
-                            }
-                            .foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
-                            .padding(.horizontal, 12)
-                            .frame(height: 31)
-                        }
-                        .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .environment(\.colorScheme, .light)
-                        .glassEffectID("dock-secondary", in: dockGlassNS)
-                        .glassEffectTransition(.matchedGeometry)
-                        .elasticPull()
-                    }
-
-                    Spacer(minLength: 4)
-
-                    Button {
-                        notice = nil
-                        refresh(animated: true)
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
-                            .rotationEffect(.degrees(refreshSpin))
-                            .frame(width: 31, height: 31)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .environment(\.colorScheme, .light)
-                    .glassEffectID("dock-orb", in: dockGlassNS)
-                    .glassEffectTransition(.matchedGeometry)
-                    .elasticPull()
-                    .help("刷新 Claude Desktop 状态")
+        ZStack(alignment: .top) {
+            DesktopGlassTools(installed: installed, readable: status != nil, canRestore: status?.canRestore == true,
+                              refreshSpin: refreshSpin, confirming: pendingChoice != nil,
+                              open: $toolsOpen, hovered: $hoveredAction) { tool in
+                switch tool {
+                case .account:
+                    stageChoice(DesktopChoice(
+                        icon: tool.icon, title: tool.title, detail: "退出并重启 Claude",
+                        host: nil, routeID: nil, isDestructive: false, action: .official
+                    ))
+                case .restore:
+                    stageChoice(DesktopChoice(
+                        icon: tool.icon, title: tool.title, detail: "移除管家凭据并重启",
+                        host: nil, routeID: nil, isDestructive: true, action: .restore
+                    ))
+                case .refresh:
+                    notice = nil
+                    refresh(animated: true)
+                case .more: break
                 }
             }
+
+            if let choice = pendingChoice {
+                confirmation(choice)
+                    .transition(reduceMotion ? .identity : .asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.95))
+                            .animation(.easeOut(duration: 0.17).delay(0.14)),
+                        removal: .opacity.animation(.easeOut(duration: 0.09))
+                    ))
+            }
+        }
+    }
+
+    private func confirmation(_ choice: DesktopChoice) -> some View {
+        GlassEffectContainer(spacing: 20) {
+            HStack(spacing: morphBridged ? 1 : 13) {
+                HStack(spacing: 7) {
+                    Image(systemName: choice.icon)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(choice.isDestructive ? Color.orange : theme.terracotta)
+                    Text(choice.title)
+                        .font(FontPalette.sans(size: 12, medium: true))
+                        .foregroundStyle(theme.primaryText)
+                        .lineLimit(1)
+                    if let detail = choice.detail {
+                        Text(detail)
+                            .font(FontPalette.mono(size: 10.5))
+                            .foregroundStyle(theme.secondaryText)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 2)
+                }
+                .shadow(color: .black.opacity(0.60), radius: 1.4, y: 0.5)
+                .padding(.horizontal, 11)
+                .frame(height: 31)
+                .background(.black.opacity(0.15), in: Capsule())
+                .glassEffect(.clear, in: .capsule)
+                .environment(\.colorScheme, .dark)
+                .glassEffectID("dock-primary", in: dockGlassNS)
+                .glassEffectTransition(.matchedGeometry)
+                .help(choice.host ?? choice.title)
+
+                Button {
+                    let action = choice.action
+                    dismissChoice()
+                    notice = nil
+                    viewModel.applyDesktop(action)
+                } label: {
+                    HStack(spacing: 4.5) {
+                        Image(systemName: choice.isDestructive ? "arrow.uturn.backward" : "checkmark")
+                            .font(.system(size: 10, weight: .bold))
+                        Text(choice.isDestructive ? "确认恢复" : "应用并重启")
+                            .font(FontPalette.sans(size: 12, medium: true))
+                    }
+                    .foregroundStyle(theme.primaryText)
+                    .shadow(color: .black.opacity(0.60), radius: 1.5, y: 0.5)
+                    .padding(.horizontal, 12)
+                    .frame(height: 31)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .background((choice.isDestructive ? Color.orange : peachTint).opacity(0.22), in: Capsule())
+                .glassEffect(
+                    .clear.tint((choice.isDestructive ? Color.orange : peachTint).opacity(0.36)).interactive(),
+                    in: .capsule
+                )
+                .glassEffectID("dock-secondary", in: dockGlassNS)
+                .glassEffectTransition(.matchedGeometry)
+                .elasticPull()
+
+                Button {
+                    dismissChoice()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(theme.primaryText)
+                        .shadow(color: .black.opacity(0.60), radius: 1.4, y: 0.5)
+                        .frame(width: 31, height: 31)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.clear.interactive(), in: .circle)
+                .environment(\.colorScheme, .dark)
+                .accessibilityLabel("取消操作")
+                .glassEffectID("dock-orb", in: dockGlassNS)
+                .glassEffectTransition(.matchedGeometry)
+                .elasticPull()
+            }
+            .frame(maxWidth: .infinity, minHeight: LiquidControlLayout.compactHeight)
         }
     }
 
@@ -569,7 +541,9 @@ struct DesktopDashboard: View {
         }
         .padding(.horizontal, 11)
         .frame(height: 28)
-        .glassEffect(.regular.tint(tint.opacity(0.22)), in: .capsule)
+        .shadow(color: .black.opacity(0.52), radius: 1.4, y: 0.5)
+        .background(.black.opacity(0.13), in: Capsule())
+        .glassEffect(.clear.tint(tint.opacity(0.22)), in: .capsule)
     }
 
     private func connection(_ route: RouteEntry, _ chosen: String?) throws -> DesktopGateway {
@@ -604,37 +578,28 @@ struct DesktopDashboard: View {
                 ))
             }
         } label: {
-            HStack(spacing: 5) {
-                if current || staged {
-                    Circle()
-                        .fill(staged ? Color.white : peachTint)
-                        .frame(width: 5.5, height: 5.5)
+            HStack(spacing: 8) {
+                if current {
+                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(gateway == nil ? theme.warmInk : peachTint)
                 }
                 Text(route.name)
-                    .font(FontPalette.sans(size: 13, medium: true))
-                    .foregroundStyle(gateway == nil ? theme.warmInk.opacity(0.84) : theme.primaryText)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if let gateway {
-                    Text(ModelCatalog.formatDisplayName(gateway.models[0]))
-                        .font(FontPalette.serif(size: 12.5, display: false))
-                        .foregroundStyle(theme.secondaryText)
-                        .lineLimit(1)
-                    Image(systemName: current ? "checkmark" : "arrow.up.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(current ? peachTint : theme.tertiaryText)
-                } else {
+                    .font(FontPalette.sans(size: 15, medium: true))
+                    .foregroundStyle(gateway == nil ? theme.warmInk : theme.primaryText)
+                    .lineLimit(1).truncationMode(.middle)
+                if gateway == nil {
                     Text(paused ? "已暂停" : "不兼容")
-                        .font(FontPalette.sans(size: 11, medium: true))
-                        .foregroundStyle(Color(red: 0.72, green: 0.29, blue: 0.18))
-                        .lineLimit(1)
+                        .font(FontPalette.sans(size: 12, medium: true))
+                        .foregroundStyle(theme.restricted).fixedSize()
                 }
             }
             .padding(.horizontal, 12)
-            .frame(height: 35)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 45)
         }
-        .buttonStyle(ButlerGlassActionStyle(routeTile: true, paused: gateway == nil ? 1 : 0, highlight: current || staged))
+        .buttonStyle(DesktopRouteStyle(
+            active: gateway != nil && (staged || (current && pendingChoice?.routeID == nil)),
+            unavailable: gateway == nil
+        ))
         .elasticPull(limit: 10)
         .disabled(viewModel.verifyingRoutes || (gateway != nil && (desktopURL == nil || status == nil)))
         .contextMenu {
@@ -661,6 +626,8 @@ struct DesktopDashboard: View {
                 }
             }
         }
-        .help(route.host)
+        .accessibilityAddTraits(current ? .isSelected : [])
+        .help([route.name, gateway.map { ModelCatalog.formatDisplayName($0.models[0]) }, route.host]
+            .compactMap { $0 }.joined(separator: " · "))
     }
 }

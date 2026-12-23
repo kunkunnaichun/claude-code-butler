@@ -141,10 +141,8 @@ private struct ButlerCardBackingModifier: ViewModifier {
         } else if active {
             content.background {
                 let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                ZStack {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(tint)
-                }
+                // The window already supplies the backdrop. Keep only the warm wash here.
+                shape.fill(tint)
             }
         } else {
             content
@@ -153,6 +151,21 @@ private struct ButlerCardBackingModifier: ViewModifier {
 }
 
 public extension View {
+    // Avoid a masked glass layer here. On transparent NSPanels its edge composites black.
+    func clearLensEdge(active: Bool = true) -> some View {
+        background {
+            if active {
+                Capsule().fill(LinearGradient(stops: [
+                    .init(color: .white.opacity(0.16), location: 0),
+                    .init(color: .white.opacity(0.02), location: 0.28),
+                    .init(color: .clear, location: 0.76),
+                    .init(color: .white.opacity(0.065), location: 1)
+                ], startPoint: .top, endPoint: .bottom))
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
     func glassControlRim(color: Color = .white, intensity: Double = 1, radii: RectangleCornerRadii? = nil) -> some View {
         overlay {
             SplitPillShape(radii: radii)

@@ -8,6 +8,14 @@
 
 适用于 Apple Silicon 和 macOS 26 及以上版本。此项目为独立开发的非官方工具。公开版本可直接下载，无需 GitHub 账户或 GitHub CLI。
 
+## v0.2.1 · 桌面线路与液态玻璃（主分支源码）
+
+在「桌面」面板选择模型，再点选线路。橙色玻璃标出选中的线路，✓ 标出当前生效的线路。确认前可以改选或点 × 取消。核对线路和模型、保存 Claude 中的工作后，点「应用并重启」完成切换。
+
+点面板下方的「…」展开更多操作。鼠标悬停或键盘聚焦时，按钮会显示名称。有可恢复的配置时，选择「恢复原配置」并点「确认恢复」。
+
+本节描述主分支源码。下载链接仍指向最近一次正式发布的安装包。玻璃控件的第三方许可见 [ThirdPartyNotices.txt](Resources/ThirdPartyNotices.txt)。
+
 ## v0.2.0 · 终端与桌面双端管理
 
 右下角新增「终端」和「桌面」切换。两端共用线路库，分别选择默认模型。用量和会话统计仍只覆盖 Claude Code 终端。上方公开下载链接指向已发布版本。
@@ -51,12 +59,14 @@
 
 ```text
 ├── Package.swift                 # SwiftPM（零外部依赖，Swift 6，macOS 26+）
+├── Resources/ThirdPartyNotices.txt # 随应用分发的第三方许可
 ├── Sources/
 │   ├── ButlerCore/               # 纯逻辑层、单一配置源、数据路径、模型目录、协议定义
 │   ├── ButlerDesignSystem/       # 字体、主题色、Liquid Glass 封装、弹簧动画、胶囊表面
 │   └── ClaudeCodeButlerApp/      # 应用入口、单胶囊窗口控制器、面板视图
 ├── Tests/
-│   └── ButlerCoreTests/          # 核心逻辑单元测试
+│   ├── ButlerCoreTests/          # 核心逻辑单元测试
+│   └── ButlerDesignSystemTests/  # 玻璃控件的布局、点击区域与渲染测试
 └── scripts/
     ├── build.sh                  # 编译、组装 dist/Claude Code 管家.app、ad-hoc 签名与校验
     ├── release.sh                # 生成并验证 ZIP、校验文件和独立签名

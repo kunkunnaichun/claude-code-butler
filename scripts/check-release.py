@@ -11,6 +11,7 @@ patterns = [
 ]
 allowed = {
     'Contents/Resources/AppIcon.icns', 'Contents/Info.plist', 'Contents/MacOS/ClaudeCodeButler',
+    'Contents/Resources/ThirdPartyNotices.txt',
     'Contents/Resources/default-models.json', 'Contents/_CodeSignature/CodeResources',
 }
 root = Path(sys.argv[1])

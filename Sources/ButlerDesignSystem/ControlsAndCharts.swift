@@ -79,10 +79,9 @@ public struct ButlerGlassActionStyle: ButtonStyle {
         let pressed = configuration.isPressed
         let shape = Capsule(style: .continuous)
         let isPaused = paused > 0.01
-        let peach = Color(red: 0.62, green: 0.42, blue: 0.30)
+        let peach = Color(red: 1, green: 0.64, blue: 0.38)
         let glass: Glass = {
-            if isPaused { return .identity }
-            if highlight { return .regular.tint(peach.opacity(hovering ? 0.86 : 0.72)).interactive() }
+            if isPaused || routeTile || highlight { return .identity }
             return (hovering ? Glass.regular.tint(.white.opacity(0.08)) : Glass.regular).interactive()
         }()
         configuration.label
@@ -90,6 +89,17 @@ public struct ButlerGlassActionStyle: ButtonStyle {
             .shadow(color: isPaused ? .clear : .black.opacity(0.42), radius: 1.4, y: 0.5)
             .contentShape(Rectangle())
             .background {
+                if routeTile && !isPaused {
+                    // Tint each lens in place. No moving selection overlay.
+                    shape.fill(Color.white.opacity(hovering ? 0.10 : 0.04))
+                    shape.fill(LinearGradient(colors: [
+                        Color(red: 1, green: 0.53, blue: 0.17).opacity(0.64),
+                        Color(red: 0.94, green: 0.36, blue: 0.07).opacity(0.49)
+                    ], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .opacity(highlight ? 1 : 0)
+                } else if highlight && !isPaused {
+                    shape.fill(peach.opacity(hovering ? 0.31 : 0.22))
+                }
                 if routeTile && paused > 0 {
                     ZStack {
                         shape.fill(Color.black.opacity(0.22))
@@ -103,8 +113,18 @@ public struct ButlerGlassActionStyle: ButtonStyle {
                     }
                 }
             }
+            .clearLensEdge(active: !isPaused && (routeTile || highlight))
             .glassEffect(glass, in: shape)
-            .environment(\.colorScheme, (isPaused || highlight) ? .dark : .light)
+            .environment(\.colorScheme, (isPaused || routeTile || highlight) ? .dark : .light)
+            .overlay {
+                if !isPaused && (routeTile || highlight) {
+                    let edge = highlight ? peach : Color.white
+                    shape.strokeBorder(LinearGradient(colors: [edge.opacity(highlight ? 0.52 : 0.54),
+                        edge.opacity(0.08), edge.opacity(0.30)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay {
                 if routeTile && isPaused {
                     shape.strokeBorder(Color.black.opacity(0.14 * Double(paused)), lineWidth: 0.65)

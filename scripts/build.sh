@@ -30,6 +30,7 @@ if [ "$CONFIG" = release ]; then strip -S -x "$CONTENTS_DIR/MacOS/$EXEC_NAME"; f
 
 # Ship only the catalog used by ModelCatalog.loadBundled().
 cp "$ROOT/Sources/ButlerCore/Resources/default-models.json" "$CONTENTS_DIR/Resources/default-models.json"
+cp "$ROOT/Resources/ThirdPartyNotices.txt" "$CONTENTS_DIR/Resources/ThirdPartyNotices.txt"
 cp "$ROOT/Artwork/AppIcon.icns" "$CONTENTS_DIR/Resources/AppIcon.icns"
 
 
