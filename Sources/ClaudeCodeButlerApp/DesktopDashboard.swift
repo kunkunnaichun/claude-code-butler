@@ -78,7 +78,7 @@ struct DesktopDashboard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let theme = ThemePalette.default
     private let peachTint = Color(red: 0.64, green: 0.44, blue: 0.31)
-    private let lowerCardTint = Color(red: 0.23, green: 0.14, blue: 0.10).opacity(0.72)
+    private let lowerCardTint = Color(red: 0.22, green: 0.13, blue: 0.10).opacity(0.74)
 
     private func triggerMorphBridge() {
         morphTask?.cancel()
@@ -316,7 +316,8 @@ struct DesktopDashboard: View {
                     .lineLimit(1)
                     .padding(.horizontal, 9)
                     .frame(height: 22)
-                    .glassEffect(.regular, in: .capsule)
+                    .glassEffect(.regular.tint(theme.tileGlassTint(hovering: false)), in: .capsule)
+                    .glassControlRim(intensity: 1.0)
             }
 
             Spacer(minLength: 4)
@@ -387,7 +388,8 @@ struct DesktopDashboard: View {
                     }
                     .padding(.horizontal, 11)
                     .frame(height: 31)
-                    .glassEffect(.regular, in: .capsule)
+                    .glassEffect(.regular.tint(theme.tileGlassTint(hovering: false)), in: .capsule)
+                    .glassControlRim(intensity: 1.0)
                     .glassEffectID("dock-primary", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .help(choice.host ?? choice.title)
@@ -405,16 +407,17 @@ struct DesktopDashboard: View {
                                 .font(FontPalette.sans(size: 12, medium: true))
                         }
                         .foregroundStyle(theme.primaryText)
-                        .shadow(color: .black.opacity(0.28), radius: 1, y: 0.5)
+                        .shadow(color: .black.opacity(0.32), radius: 1, y: 0.5)
                         .padding(.horizontal, 12)
                         .frame(height: 31)
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .glassEffect(
-                        .regular.tint((choice.isDestructive ? Color.orange : theme.terracotta).opacity(0.38)).interactive(),
+                        .regular.tint((choice.isDestructive ? Color.orange : theme.terracotta).opacity(0.46)).interactive(),
                         in: .capsule
                     )
+                    .glassControlRim(intensity: 1.05)
                     .glassEffectID("dock-secondary", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -425,11 +428,13 @@ struct DesktopDashboard: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(theme.primaryText)
+                            .shadow(color: .black.opacity(0.32), radius: 1, y: 0.5)
                             .frame(width: 31, height: 31)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .glassEffect(.regular.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .circle)
+                    .glassControlRim(intensity: 1.0)
                     .glassEffectID("dock-orb", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -453,12 +458,13 @@ struct DesktopDashboard: View {
                                     .font(FontPalette.sans(size: 12, medium: true))
                             }
                             .foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.28), radius: 1, y: 0.5)
+                            .shadow(color: .black.opacity(0.32), radius: 1, y: 0.5)
                             .padding(.horizontal, 12)
                             .frame(height: 31)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .glassEffect(.regular.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .capsule)
+                        .glassControlRim(intensity: 1.0)
                         .glassEffectID("dock-primary", in: dockGlassNS)
                         .glassEffectTransition(.matchedGeometry)
                         .elasticPull()
@@ -485,12 +491,13 @@ struct DesktopDashboard: View {
                                     .font(FontPalette.sans(size: 12, medium: true))
                             }
                             .foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.28), radius: 1, y: 0.5)
+                            .shadow(color: .black.opacity(0.32), radius: 1, y: 0.5)
                             .padding(.horizontal, 12)
                             .frame(height: 31)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .glassEffect(.regular.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .capsule)
+                        .glassControlRim(intensity: 1.0)
                         .glassEffectID("dock-secondary", in: dockGlassNS)
                         .glassEffectTransition(.matchedGeometry)
                         .elasticPull()
@@ -505,12 +512,14 @@ struct DesktopDashboard: View {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(theme.primaryText)
+                            .shadow(color: .black.opacity(0.32), radius: 1, y: 0.5)
                             .rotationEffect(.degrees(refreshSpin))
                             .frame(width: 31, height: 31)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .glassEffect(.regular.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .circle)
+                    .glassControlRim(intensity: 1.0)
                     .glassEffectID("dock-orb", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -556,7 +565,8 @@ struct DesktopDashboard: View {
         }
         .padding(.horizontal, 11)
         .frame(height: 28)
-        .glassEffect(.regular.tint(tint.opacity(0.16)), in: .capsule)
+        .glassEffect(.regular.tint(tint.opacity(0.22)), in: .capsule)
+        .glassControlRim(color: tint, intensity: 0.85)
     }
 
     private func connection(_ route: RouteEntry, _ chosen: String?) throws -> DesktopGateway {
