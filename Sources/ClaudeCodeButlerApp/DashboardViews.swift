@@ -25,8 +25,6 @@ struct MainDashboardView: View {
     @State private var transitionTask: Task<Void, Never>?
     @Namespace private var lowerGlassNS
     @Namespace private var settingsDockNS
-    @State private var splitClients = false
-    @Namespace private var clientSwitchNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let theme = ThemePalette.default
 
@@ -264,49 +262,27 @@ struct MainDashboardView: View {
     }
 
     private var clientSwitch: some View {
-        let split = splitClients && !reduceMotion
-        return GlassEffectContainer(spacing: 5) {
-            HStack(spacing: split ? 8 : 0) {
-                ForEach([false, true], id: \.self) { desktop in
-                    let selected = viewModel.desktopSelected == desktop
-                    let label = desktop ? "桌面" : "终端"
-                    Button {
-                        guard !selected else { return }
-                        viewModel.preferences.useDesktop = desktop
-                        viewModel.savePreferences()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: desktop ? "macwindow" : "terminal")
-                                .font(.system(size: 11, weight: .semibold))
-                            if selected || !split {
-                                Text(label).font(.system(size: 11.5, weight: .medium))
-                                    .fixedSize().transition(.scale(scale: 0.65).combined(with: .opacity))
-                            }
-                        }
-                        .foregroundStyle(.white.opacity(selected ? 1 : 0.78))
-                        .frame(width: split ? (selected ? 76 : 28) : 58, height: split ? 28 : 24)
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(selected || split
-                        ? .clear.tint(selected ? theme.terracotta.opacity(0.40) : .white.opacity(0.06))
-                        : .identity, in: .capsule)
-                    .glassEffectID(selected ? "selected" : "other", in: clientSwitchNS)
-                    .glassEffectTransition(.matchedGeometry)
-                    .accessibilityLabel(label)
-                    .help(label)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
+        let selection = Binding<Bool>(
+            get: { viewModel.desktopSelected },
+            set: { desktop in
+                guard desktop != viewModel.desktopSelected else { return }
+                viewModel.preferences.useDesktop = desktop
+                viewModel.savePreferences()
             }
-            .padding(2)
-            .background(.black.opacity(split ? 0 : 0.23), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(split ? 0 : 0.16), lineWidth: 0.65).allowsHitTesting(false))
-        }
-        .frame(width: 122, height: 32)
-        .contentShape(Rectangle())
-        .onHover { splitClients = $0 }
-        .animation(reduceMotion ? nil : LiquidMotion.settle, value: splitClients)
-        .animation(reduceMotion ? nil : LiquidMotion.settle, value: viewModel.desktopSelected)
+        )
+        return SlidingGlassTrack(
+            theme: theme,
+            selection: selection,
+            items: [(false, "终端"), (true, "桌面")],
+            useSystemFont: true
+        )
+        .background(.black.opacity(0.24), in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(.white.opacity(0.16), lineWidth: 0.65)
+                .allowsHitTesting(false)
+        )
+        .help("滑动或点按切换 终端 / 桌面 模式")
         .disabled(viewModel.switchingDesktop || viewModel.showSettings)
         .opacity(viewModel.switchingDesktop || viewModel.showSettings ? 0.55 : 1)
     }

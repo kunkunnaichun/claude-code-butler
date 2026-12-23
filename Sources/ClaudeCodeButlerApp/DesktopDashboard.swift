@@ -71,11 +71,32 @@ struct DesktopDashboard: View {
     @State private var selectedModel: String?
     @State private var refreshSpin = 0.0
     @State private var pulseRunning = false
+    @State private var morphBridged = false
+    @State private var morphTask: Task<Void, Never>?
+    @Namespace private var dockGlassNS
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let theme = ThemePalette.default
     private let peachTint = Color(red: 0.64, green: 0.44, blue: 0.31)
     private let lowerCardTint = Color(red: 0.31, green: 0.19, blue: 0.13).opacity(0.64)
+
+    private func triggerMorphBridge() {
+        morphTask?.cancel()
+        guard !reduceMotion else {
+            morphBridged = false
+            return
+        }
+        withAnimation(.spring(duration: 0.24, bounce: 0.16)) {
+            morphBridged = true
+        }
+        morphTask = Task {
+            try? await Task.sleep(for: .milliseconds(190))
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(duration: 0.42, bounce: 0.26)) {
+                morphBridged = false
+            }
+        }
+    }
 
     private func refresh(animated: Bool = false) {
         desktopURL = ClaudeDesktop.path
@@ -101,8 +122,16 @@ struct DesktopDashboard: View {
 
     private func stageChoice(_ next: DesktopChoice) {
         notice = nil
-        withAnimation(reduceMotion ? nil : .spring(duration: 0.30, bounce: 0.16)) {
+        triggerMorphBridge()
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.24)) {
             pendingChoice = next
+        }
+    }
+
+    private func dismissChoice() {
+        triggerMorphBridge()
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.22)) {
+            pendingChoice = nil
         }
     }
 
@@ -226,20 +255,11 @@ struct DesktopDashboard: View {
             }
             .butlerCrystalCard(theme)
 
-            // 2. Lower Claude Desktop Card — matches top Routes butlerCrystalCard visual language & contrast
+            // 2. Lower Claude Desktop Card — warm crystal glass card + GIF-style in-place metaball morphing dock
             VStack(alignment: .leading, spacing: 10) {
-                desktopCardHeader(installed: installed)
+                desktopCardHeader(installed: installed, needsRepair: needsRepair)
 
-                if let choice = pendingChoice {
-                    inlineConfirmStrip(choice)
-                        .transition(
-                            reduceMotion
-                                ? .opacity
-                                : .opacity.combined(with: .move(edge: .top)).combined(with: .scale(scale: 0.98, anchor: .top))
-                        )
-                }
-
-                desktopActionRow(installed: installed, needsRepair: needsRepair)
+                desktopMorphDock(installed: installed)
 
                 if needsRepair {
                     feedbackGlassPill(icon: "exclamationmark.triangle.fill", tint: .orange, text: "配置需重新应用", dismissible: false)
@@ -272,11 +292,15 @@ struct DesktopDashboard: View {
             notice = nil
             pendingChoice = nil
         }
+        .onDisappear {
+            morphTask?.cancel()
+            morphTask = nil
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
         .onChange(of: viewModel.switchingDesktop) { _, busy in if !busy { refresh() } }
     }
 
-    private func desktopCardHeader(installed: Bool) -> some View {
+    private func desktopCardHeader(installed: Bool, needsRepair: Bool) -> some View {
         HStack(alignment: .center, spacing: 7) {
             Image(systemName: "macwindow")
                 .font(.system(size: 11, weight: .bold))
@@ -302,186 +326,212 @@ struct DesktopDashboard: View {
 
             Spacer(minLength: 4)
 
-            Button {
-                notice = nil
-                refresh(animated: true)
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 10.5, weight: .semibold))
+            if installed {
+                Button {
+                    Task {
+                        do { try await ClaudeDesktop.open() }
+                        catch { showNotice(error.localizedDescription, isError: true) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(needsRepair ? Color.orange : (isRunning ? Color.mint : theme.primaryText))
+                            .frame(width: 6, height: 6)
+                            .shadow(color: isRunning ? Color.mint.opacity(pulseRunning ? 0.9 : 0.4) : .clear, radius: 4)
+                        Text("打开 Claude")
+                            .font(FontPalette.sans(size: 11.5, medium: true))
+                    }
                     .foregroundStyle(theme.primaryText)
-                    .rotationEffect(.degrees(refreshSpin))
-                    .frame(width: 26, height: 26)
+                    .padding(.horizontal, 12)
+                    .frame(height: 26)
+                }
+                .buttonStyle(ButlerGlassActionStyle(highlight: true))
+                .elasticPull()
+            } else {
+                Button {
+                    if let url = URL(string: "https://claude.ai/download") {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.down.circle")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text("下载 Claude")
+                            .font(FontPalette.sans(size: 11.5, medium: true))
+                    }
+                    .foregroundStyle(theme.primaryText)
+                    .padding(.horizontal, 12)
+                    .frame(height: 26)
+                }
+                .buttonStyle(ButlerGlassActionStyle(highlight: true))
+                .elasticPull()
             }
-            .buttonStyle(ButlerGlassActionStyle())
-            .elasticPull()
-            .help("刷新 Claude Desktop 状态")
         }
         .frame(minHeight: 28)
     }
 
-    private func desktopActionRow(installed: Bool, needsRepair: Bool) -> some View {
-        GlassEffectContainer(spacing: 8) {
+    private func desktopMorphDock(installed: Bool) -> some View {
+        GlassEffectContainer(spacing: morphBridged ? 26 : 8) {
             HStack(spacing: 8) {
-                if installed {
-                    Button {
-                        Task {
-                            do { try await ClaudeDesktop.open() }
-                            catch { showNotice(error.localizedDescription, isError: true) }
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(needsRepair ? Color.orange : (isRunning ? Color.mint : theme.primaryText))
-                                .frame(width: 6, height: 6)
-                                .shadow(color: isRunning ? Color.mint.opacity(pulseRunning ? 0.9 : 0.4) : .clear, radius: 4)
-                            Text("打开 Claude")
-                                .font(FontPalette.sans(size: 12, medium: true))
-                        }
-                        .foregroundStyle(theme.primaryText)
-                        .padding(.horizontal, 13)
-                        .frame(height: 31)
-                    }
-                    .buttonStyle(ButlerGlassActionStyle(highlight: true))
-                    .elasticPull()
-
-                    Button {
-                        stageChoice(DesktopChoice(
-                            icon: "person.crop.circle",
-                            title: "官方登录",
-                            detail: "退出并重启 Claude",
-                            host: nil,
-                            routeID: nil,
-                            isDestructive: false,
-                            action: .official
-                        ))
-                    } label: {
-                        HStack(spacing: 5.5) {
-                            Image(systemName: "person.crop.circle")
-                                .font(.system(size: 11.5, weight: .medium))
-                            Text("官方登录")
-                                .font(FontPalette.sans(size: 12, medium: true))
-                        }
-                        .foregroundStyle(theme.primaryText)
-                        .padding(.horizontal, 12)
-                        .frame(height: 31)
-                    }
-                    .buttonStyle(ButlerGlassActionStyle())
-                    .elasticPull()
-                    .disabled(status == nil)
-                    .opacity(status == nil ? 0.45 : 1)
-                } else {
-                    Button {
-                        if let url = URL(string: "https://claude.ai/download") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    } label: {
-                        HStack(spacing: 5.5) {
-                            Image(systemName: "arrow.down.circle")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text("下载 Claude")
-                                .font(FontPalette.sans(size: 12, medium: true))
-                        }
-                        .foregroundStyle(theme.primaryText)
-                        .padding(.horizontal, 13)
-                        .frame(height: 31)
-                    }
-                    .buttonStyle(ButlerGlassActionStyle(highlight: true))
-                    .elasticPull()
-                }
-
-                Spacer(minLength: 4)
-
-                if status?.canRestore == true {
-                    Button {
-                        stageChoice(DesktopChoice(
-                            icon: "arrow.uturn.backward",
-                            title: "恢复原配置",
-                            detail: "移除管家凭据并重启",
-                            host: nil,
-                            routeID: nil,
-                            isDestructive: true,
-                            action: .restore
-                        ))
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "arrow.uturn.backward")
-                                .font(.system(size: 10.5, weight: .semibold))
-                            Text("恢复原配置")
-                                .font(FontPalette.sans(size: 12, medium: true))
-                        }
-                        .foregroundStyle(theme.primaryText)
-                        .padding(.horizontal, 12)
-                        .frame(height: 31)
-                    }
-                    .buttonStyle(ButlerGlassActionStyle())
-                    .elasticPull()
-                }
-            }
-        }
-    }
-
-    private func inlineConfirmStrip(_ choice: DesktopChoice) -> some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 7) {
-                    Image(systemName: choice.icon)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(choice.isDestructive ? Color.orange : theme.terracotta)
-                    Text(choice.title)
-                        .font(FontPalette.sans(size: 12, medium: true))
-                        .foregroundStyle(theme.primaryText)
-                        .lineLimit(1)
-                    if let detail = choice.detail {
-                        Text(detail)
-                            .font(FontPalette.mono(size: 10.5))
-                            .foregroundStyle(theme.secondaryText)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 2)
-                }
-                .padding(.horizontal, 11)
-                .frame(height: 31)
-                .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)), in: .capsule)
-                .overlay {
-                    Capsule(style: .continuous)
-                        .strokeBorder(.white.opacity(0.11), lineWidth: 0.6)
-                        .allowsHitTesting(false)
-                }
-                .help(choice.host ?? choice.title)
-
-                Button {
-                    let action = choice.action
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.26, bounce: 0.12)) {
-                        pendingChoice = nil
-                    }
-                    notice = nil
-                    viewModel.applyDesktop(action)
-                } label: {
-                    HStack(spacing: 4.5) {
-                        Image(systemName: choice.isDestructive ? "arrow.uturn.backward" : "checkmark")
-                            .font(.system(size: 10, weight: .bold))
-                        Text(choice.isDestructive ? "确认恢复" : "应用并重启")
+                if let choice = pendingChoice {
+                    HStack(spacing: 7) {
+                        Image(systemName: choice.icon)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(choice.isDestructive ? Color.orange : theme.terracotta)
+                        Text(choice.title)
                             .font(FontPalette.sans(size: 12, medium: true))
+                            .foregroundStyle(theme.primaryText)
+                            .lineLimit(1)
+                        if let detail = choice.detail {
+                            Text(detail)
+                                .font(FontPalette.mono(size: 10.5))
+                                .foregroundStyle(theme.secondaryText)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 2)
                     }
-                    .foregroundStyle(theme.primaryText)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 11)
                     .frame(height: 31)
-                }
-                .buttonStyle(ButlerGlassActionStyle(highlight: !choice.isDestructive))
-                .elasticPull()
-
-                Button {
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.26, bounce: 0.12)) {
-                        pendingChoice = nil
+                    .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)), in: .capsule)
+                    .overlay {
+                        Capsule(style: .continuous)
+                            .strokeBorder(.white.opacity(0.11), lineWidth: 0.6)
+                            .allowsHitTesting(false)
                     }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
+                    .glassEffectID("dock-primary", in: dockGlassNS)
+                    .glassEffectTransition(.matchedGeometry)
+                    .help(choice.host ?? choice.title)
+
+                    Button {
+                        let action = choice.action
+                        dismissChoice()
+                        notice = nil
+                        viewModel.applyDesktop(action)
+                    } label: {
+                        HStack(spacing: 4.5) {
+                            Image(systemName: choice.isDestructive ? "arrow.uturn.backward" : "checkmark")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(choice.isDestructive ? "确认恢复" : "应用并重启")
+                                .font(FontPalette.sans(size: 12, medium: true))
+                        }
                         .foregroundStyle(theme.primaryText)
-                        .frame(width: 31, height: 31)
+                        .padding(.horizontal, 12)
+                        .frame(height: 31)
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(
+                        .clear.tint((choice.isDestructive ? Color.orange : theme.terracotta).opacity(0.32)).interactive(),
+                        in: .capsule
+                    )
+                    .overlay {
+                        Capsule(style: .continuous)
+                            .strokeBorder(.white.opacity(0.16), lineWidth: 0.65)
+                            .allowsHitTesting(false)
+                    }
+                    .glassEffectID("dock-secondary", in: dockGlassNS)
+                    .glassEffectTransition(.matchedGeometry)
+                    .elasticPull()
+
+                    Button {
+                        dismissChoice()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(theme.primaryText)
+                            .frame(width: 31, height: 31)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .circle)
+                    .glassControlRim(intensity: 0.65)
+                    .glassEffectID("dock-orb", in: dockGlassNS)
+                    .glassEffectTransition(.matchedGeometry)
+                    .elasticPull()
+                } else {
+                    if installed {
+                        Button {
+                            stageChoice(DesktopChoice(
+                                icon: "person.crop.circle",
+                                title: "官方登录",
+                                detail: "退出并重启 Claude",
+                                host: nil,
+                                routeID: nil,
+                                isDestructive: false,
+                                action: .official
+                            ))
+                        } label: {
+                            HStack(spacing: 5.5) {
+                                Image(systemName: "person.crop.circle")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                Text("官方登录")
+                                    .font(FontPalette.sans(size: 12, medium: true))
+                            }
+                            .foregroundStyle(theme.primaryText)
+                            .padding(.horizontal, 12)
+                            .frame(height: 31)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .capsule)
+                        .glassControlRim(intensity: 0.55)
+                        .glassEffectID("dock-primary", in: dockGlassNS)
+                        .glassEffectTransition(.matchedGeometry)
+                        .elasticPull()
+                        .disabled(status == nil)
+                        .opacity(status == nil ? 0.45 : 1)
+                    }
+
+                    if status?.canRestore == true {
+                        Button {
+                            stageChoice(DesktopChoice(
+                                icon: "arrow.uturn.backward",
+                                title: "恢复原配置",
+                                detail: "移除管家凭据并重启",
+                                host: nil,
+                                routeID: nil,
+                                isDestructive: true,
+                                action: .restore
+                            ))
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "arrow.uturn.backward")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                Text("恢复原配置")
+                                    .font(FontPalette.sans(size: 12, medium: true))
+                            }
+                            .foregroundStyle(theme.primaryText)
+                            .padding(.horizontal, 12)
+                            .frame(height: 31)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .capsule)
+                        .glassControlRim(intensity: 0.55)
+                        .glassEffectID("dock-secondary", in: dockGlassNS)
+                        .glassEffectTransition(.matchedGeometry)
+                        .elasticPull()
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        notice = nil
+                        refresh(animated: true)
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(theme.primaryText)
+                            .rotationEffect(.degrees(refreshSpin))
+                            .frame(width: 31, height: 31)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .circle)
+                    .glassControlRim(intensity: 0.65)
+                    .glassEffectID("dock-orb", in: dockGlassNS)
+                    .glassEffectTransition(.matchedGeometry)
+                    .elasticPull()
+                    .help("刷新 Claude Desktop 状态")
                 }
-                .buttonStyle(ButlerGlassActionStyle())
-                .elasticPull()
             }
         }
     }
