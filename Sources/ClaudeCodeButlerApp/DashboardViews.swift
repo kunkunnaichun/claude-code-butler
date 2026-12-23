@@ -75,7 +75,16 @@ struct MainDashboardView: View {
                                     removal: .opacity
                                 ))
                             } else if viewModel.desktopSelected {
-                                DesktopDashboard(viewModel: viewModel)
+                                DesktopDashboard(
+                                    viewModel: viewModel,
+                                    onOpenSafeguards: { payload in
+                                        viewModel.showSettings = false
+                                        withAnimation(.spring(duration: 0.30, bounce: 0.12)) {
+                                            viewModel.activeSafeguards = payload
+                                        }
+                                        onToggleWide(true)
+                                    }
+                                )
                                     .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { desktopHeight = $0 }
                                     .opacity(viewModel.showSettings ? 0.28 : 1)
                                     .scaleEffect(viewModel.showSettings ? 0.985 : 1, anchor: .top)
