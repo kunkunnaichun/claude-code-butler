@@ -37,7 +37,8 @@ struct MainDashboardView: View {
                     HStack {
                         Text(viewModel.config.displayName)
                             .font(.title2.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.95))
+                            .foregroundStyle(.white.opacity(0.96))
+                            .shadow(color: .black.opacity(0.45), radius: 2, y: 0.5)
                         Spacer()
                         if let release = viewModel.availableUpdate {
                             updateBadge(release: release)

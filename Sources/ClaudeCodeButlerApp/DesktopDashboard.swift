@@ -86,7 +86,7 @@ struct DesktopDashboard: View {
     @State private var importing = false
     @State private var importSeparated = false
     @State private var actionsExpanded = false
-    @State private var actionsSeparated = false
+    @State private var actionsBridging = false
     @State private var showAllRoutes = false
     @State private var selectedModel: String?
     @State private var refreshSpin = 0.0
@@ -98,8 +98,9 @@ struct DesktopDashboard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let theme = ThemePalette.default
-    // Muted warm peach-amber Liquid Glass tint aligned with `Claude Desktop 淡橙玻璃.gif`
+    // Muted warm peach-amber Liquid Glass tint + smoked glass base so white labels stay razor sharp over light wallpapers
     private let peachTint = Color(red: 0.64, green: 0.44, blue: 0.31)
+    private let smokedGlass = Color.black.opacity(0.36)
     private let routeIcons = ["sunrise.fill", "cloud.fill", "globe", "server.rack"]
 
     private func refresh(animated: Bool = false) {
@@ -251,12 +252,14 @@ struct DesktopDashboard: View {
         .onChange(of: selectedModel) { _, _ in notice = nil }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
         .onChange(of: viewModel.switchingDesktop) { _, busy in if !busy { refresh() } }
-        .task(id: actionsExpanded) {
-            guard actionsExpanded else { actionsSeparated = false; return }
-            guard !reduceMotion else { actionsSeparated = true; return }
-            try? await Task.sleep(for: .milliseconds(95))
-            guard !Task.isCancelled, actionsExpanded else { return }
-            withAnimation(.spring(duration: 0.48, bounce: 0.34)) { actionsSeparated = true }
+        .onChange(of: actionsExpanded) { _, _ in
+            guard !reduceMotion else { actionsBridging = false; return }
+            Task { @MainActor in
+                withAnimation(.spring(duration: 0.22, bounce: 0.14)) { actionsBridging = true }
+                try? await Task.sleep(for: .milliseconds(160))
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(duration: 0.42, bounce: 0.30)) { actionsBridging = false }
+            }
         }
         .task(id: importing) {
             guard importing else { importSeparated = false; return }
@@ -271,16 +274,19 @@ struct DesktopDashboard: View {
         HStack(alignment: .center, spacing: 10) {
             Text("Claude Desktop")
                 .font(FontPalette.serif(size: 20, display: true, medium: true))
-                .foregroundStyle(.white.opacity(0.96))
+                .foregroundStyle(.white.opacity(0.97))
+                .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
 
             if installed, let title = status?.title {
                 Text(title)
                     .font(FontPalette.sans(size: 11.5, medium: true))
-                    .foregroundStyle(.white.opacity(0.74))
+                    .foregroundStyle(.white.opacity(0.90))
+                    .shadow(color: .black.opacity(0.35), radius: 1)
                     .lineLimit(1)
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 10)
                     .frame(height: 24)
-                    .glassEffect(.clear.tint(Color.white.opacity(0.06)), in: .capsule)
+                    .glassEffect(.clear.tint(smokedGlass), in: .capsule)
+                    .glassControlRim(intensity: 0.85)
             }
 
             Spacer(minLength: 6)
@@ -294,11 +300,12 @@ struct DesktopDashboard: View {
                 } label: {
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(needsRepair ? Color.orange : (isRunning ? Color.mint : .white.opacity(0.88)))
+                            .fill(needsRepair ? Color.orange : (isRunning ? Color.mint : .white.opacity(0.92)))
                             .frame(width: 6, height: 6)
                             .shadow(color: isRunning ? Color.mint.opacity(pulseRunning ? 0.9 : 0.4) : .clear, radius: 4)
                         Text("打开 Claude")
                             .font(FontPalette.sans(size: 12.5, medium: true))
+                            .shadow(color: .black.opacity(0.35), radius: 1)
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 15)
@@ -306,7 +313,8 @@ struct DesktopDashboard: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.clear.tint(peachTint.opacity(0.68)).interactive(), in: .capsule)
+                .glassEffect(.clear.tint(peachTint.opacity(0.76)).interactive(), in: .capsule)
+                .glassControlRim(intensity: 1.0)
                 .elasticPull()
             } else {
                 Button {
@@ -321,12 +329,14 @@ struct DesktopDashboard: View {
                             .font(FontPalette.sans(size: 12.5, medium: true))
                     }
                     .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 1)
                     .padding(.horizontal, 15)
                     .frame(height: 32)
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.clear.tint(peachTint.opacity(0.68)).interactive(), in: .capsule)
+                .glassEffect(.clear.tint(peachTint.opacity(0.76)).interactive(), in: .capsule)
+                .glassControlRim(intensity: 1.0)
                 .elasticPull()
             }
         }
@@ -338,9 +348,9 @@ struct DesktopDashboard: View {
         usableCount: Int,
         installed: Bool
     ) -> some View {
-        let apart = actionsSeparated || reduceMotion
-        return GlassEffectContainer(spacing: apart ? 10 : 28) {
-            HStack(spacing: apart ? 8 : 2) {
+        let bridging = actionsBridging && !reduceMotion
+        return GlassEffectContainer(spacing: bridging ? 24 : 5) {
+            HStack(spacing: bridging ? 3 : 8) {
                 if !actionsExpanded {
                     Menu {
                         Button { selectedModel = nil } label: {
@@ -364,16 +374,18 @@ struct DesktopDashboard: View {
                                 .lineLimit(1)
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(theme.secondaryText)
+                                .foregroundStyle(.white.opacity(0.78))
                         }
                         .foregroundStyle(.white.opacity(0.95))
+                        .shadow(color: .black.opacity(0.38), radius: 1)
                         .padding(.horizontal, 13)
                         .frame(height: 32)
                         .contentShape(Capsule())
                     }
                     .menuStyle(.button).menuIndicator(.hidden)
                     .buttonStyle(.plain)
-                    .glassEffect(.clear.tint(Color.white.opacity(0.06)).interactive(), in: .capsule)
+                    .glassEffect(.clear.tint(smokedGlass).interactive(), in: .capsule)
+                    .glassControlRim(intensity: 0.9)
                     .glassEffectID("desktop-model-pill", in: toolbarGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -390,12 +402,14 @@ struct DesktopDashboard: View {
                                 .contentTransition(.numericText())
                         }
                         .foregroundStyle(.white.opacity(0.95))
+                        .shadow(color: .black.opacity(0.38), radius: 1)
                         .padding(.horizontal, 13)
                         .frame(height: 32)
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.clear.tint(Color.white.opacity(0.06)).interactive(), in: .capsule)
+                    .glassEffect(.clear.tint(smokedGlass).interactive(), in: .capsule)
+                    .glassControlRim(intensity: 0.9)
                     .glassEffectID("desktop-probe-pill", in: toolbarGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -408,12 +422,14 @@ struct DesktopDashboard: View {
                     } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92))
+                            .foregroundStyle(.white.opacity(0.95))
+                            .shadow(color: .black.opacity(0.38), radius: 1)
                             .frame(width: 32, height: 32)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.clear.tint(Color.white.opacity(0.06)).interactive(), in: .circle)
+                    .glassEffect(.clear.tint(smokedGlass).interactive(), in: .circle)
+                    .glassControlRim(intensity: 0.9)
                     .glassEffectID("desktop-add-orb", in: toolbarGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -430,19 +446,18 @@ struct DesktopDashboard: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .rotationEffect(.degrees(refreshSpin))
-                            if apart {
-                                Text("刷新状态")
-                                    .font(FontPalette.sans(size: 11.5, medium: true))
-                            }
+                            Text("刷新状态")
+                                .font(FontPalette.sans(size: 11.5, medium: true))
                         }
                         .foregroundStyle(.white.opacity(0.96))
-                        .padding(.horizontal, apart ? 13 : 0)
-                        .frame(minWidth: 34)
-                        .frame(height: 34)
+                        .shadow(color: .black.opacity(0.38), radius: 1)
+                        .padding(.horizontal, 13)
+                        .frame(height: 33)
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.clear.tint(Color.white.opacity(0.08)).interactive(), in: .capsule)
+                    .glassEffect(.clear.tint(smokedGlass).interactive(), in: .capsule)
+                    .glassControlRim(intensity: 0.95)
                     .glassEffectID("desktop-act-refresh", in: toolbarGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -461,19 +476,18 @@ struct DesktopDashboard: View {
                             HStack(spacing: 5) {
                                 Image(systemName: "person.crop.circle")
                                     .font(.system(size: 12, weight: .medium))
-                                if apart {
-                                    Text("官方登录")
-                                        .font(FontPalette.sans(size: 11.5, medium: true))
-                                }
+                                Text("官方登录")
+                                    .font(FontPalette.sans(size: 11.5, medium: true))
                             }
                             .foregroundStyle(.white.opacity(0.96))
-                            .padding(.horizontal, apart ? 13 : 0)
-                            .frame(minWidth: 34)
-                            .frame(height: 34)
+                            .shadow(color: .black.opacity(0.38), radius: 1)
+                            .padding(.horizontal, 13)
+                            .frame(height: 33)
                             .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.clear.tint(Color.white.opacity(0.08)).interactive(), in: .capsule)
+                        .glassEffect(.clear.tint(smokedGlass).interactive(), in: .capsule)
+                        .glassControlRim(intensity: 0.95)
                         .glassEffectID("desktop-act-official", in: toolbarGlassNS)
                         .glassEffectTransition(.matchedGeometry)
                         .elasticPull()
@@ -495,19 +509,18 @@ struct DesktopDashboard: View {
                             HStack(spacing: 5) {
                                 Image(systemName: "arrow.uturn.backward")
                                     .font(.system(size: 11.5, weight: .medium))
-                                if apart {
-                                    Text("恢复原配置")
-                                        .font(FontPalette.sans(size: 11.5, medium: true))
-                                }
+                                Text("恢复原配置")
+                                    .font(FontPalette.sans(size: 11.5, medium: true))
                             }
                             .foregroundStyle(.white.opacity(0.96))
-                            .padding(.horizontal, apart ? 13 : 0)
-                            .frame(minWidth: 34)
-                            .frame(height: 34)
+                            .shadow(color: .black.opacity(0.38), radius: 1)
+                            .padding(.horizontal, 13)
+                            .frame(height: 33)
                             .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.clear.tint(Color.white.opacity(0.08)).interactive(), in: .capsule)
+                        .glassEffect(.clear.tint(smokedGlass).interactive(), in: .capsule)
+                        .glassControlRim(intensity: 0.95)
                         .glassEffectID("desktop-act-restore", in: toolbarGlassNS)
                         .glassEffectTransition(.matchedGeometry)
                         .elasticPull()
@@ -522,15 +535,17 @@ struct DesktopDashboard: View {
                     Image(systemName: actionsExpanded ? "xmark" : "ellipsis")
                         .font(.system(size: actionsExpanded ? 11 : 12.5, weight: .bold))
                         .foregroundStyle(.white.opacity(0.96))
+                        .shadow(color: .black.opacity(0.38), radius: 1)
                         .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 34, height: 34)
+                        .frame(width: 33, height: 33)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .glassEffect(
-                    .clear.tint(actionsExpanded ? peachTint.opacity(0.55) : Color.white.opacity(0.06)).interactive(),
+                    .clear.tint(actionsExpanded ? peachTint.opacity(0.72) : smokedGlass).interactive(),
                     in: .circle
                 )
+                .glassControlRim(intensity: 0.95)
                 .glassEffectID("desktop-more-orb", in: toolbarGlassNS)
                 .glassEffectTransition(.matchedGeometry)
                 .elasticPull()
@@ -582,16 +597,18 @@ struct DesktopDashboard: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(
-                        .clear.tint(showAllRoutes ? peachTint.opacity(0.50) : Color.white.opacity(0.06)).interactive(),
+                        .clear.tint(showAllRoutes ? peachTint.opacity(0.70) : smokedGlass).interactive(),
                         in: .capsule
                     )
+                    .glassControlRim(intensity: 0.9)
                     .glassEffectID("dock-all-routes", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
                 }
             }
             .padding(5)
-            .glassEffect(.clear, in: .capsule)
+            .background(Color.black.opacity(0.28), in: Capsule())
+            .glassControlRim(intensity: 0.75)
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.44, bounce: 0.28), value: activeItemID)
         .animation(reduceMotion ? nil : .spring(duration: 0.44, bounce: 0.28), value: showAllRoutes)
@@ -628,7 +645,8 @@ struct DesktopDashboard: View {
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(.white.opacity(isActive ? 0.98 : 0.86))
+            .foregroundStyle(.white.opacity(isActive ? 0.98 : 0.90))
+            .shadow(color: .black.opacity(0.35), radius: 1)
             .padding(.horizontal, isActive ? 15 : 0)
             .frame(minWidth: 38)
             .frame(height: 38)
@@ -636,9 +654,10 @@ struct DesktopDashboard: View {
         }
         .buttonStyle(.plain)
         .glassEffect(
-            .clear.tint(isActive ? peachTint.opacity(0.68) : Color.white.opacity(0.06)).interactive(),
+            .clear.tint(isActive ? peachTint.opacity(0.76) : smokedGlass).interactive(),
             in: .capsule
         )
+        .glassControlRim(intensity: isActive ? 1.0 : 0.8)
         .glassEffectID(item.id, in: dockGlassNS)
         .glassEffectTransition(.matchedGeometry)
         .elasticPull()
@@ -666,7 +685,8 @@ struct DesktopDashboard: View {
                 }
                 .padding(.horizontal, 13)
                 .frame(height: 34)
-                .glassEffect(.clear.tint(Color.white.opacity(0.06)), in: .capsule)
+                .glassEffect(.clear.tint(smokedGlass), in: .capsule)
+                .glassControlRim(intensity: 0.9)
                 .help(choice.host ?? choice.title)
 
                 Button {
@@ -684,15 +704,17 @@ struct DesktopDashboard: View {
                             .font(FontPalette.sans(size: 12, medium: true))
                     }
                     .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 1)
                     .padding(.horizontal, 13)
                     .frame(height: 34)
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .glassEffect(
-                    .clear.tint((choice.isDestructive ? Color.orange : peachTint).opacity(0.68)).interactive(),
+                    .clear.tint((choice.isDestructive ? Color.orange : peachTint).opacity(0.76)).interactive(),
                     in: .capsule
                 )
+                .glassControlRim(intensity: 1.0)
                 .elasticPull()
 
                 Button {
@@ -702,12 +724,14 @@ struct DesktopDashboard: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.90))
+                        .foregroundStyle(.white.opacity(0.94))
+                        .shadow(color: .black.opacity(0.35), radius: 1)
                         .frame(width: 34, height: 34)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.clear.tint(Color.white.opacity(0.06)).interactive(), in: .circle)
+                .glassEffect(.clear.tint(smokedGlass).interactive(), in: .circle)
+                .glassControlRim(intensity: 0.9)
                 .elasticPull()
             }
         }
@@ -792,7 +816,8 @@ struct DesktopDashboard: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 30)
-        .glassEffect(.clear.tint(tint.opacity(0.24)), in: .capsule)
+        .glassEffect(.clear.tint(Color.black.opacity(0.38)), in: .capsule)
+        .glassControlRim(color: tint, intensity: 0.7)
     }
 
     private func connection(_ route: RouteEntry, _ chosen: String?) throws -> DesktopGateway {
@@ -843,15 +868,20 @@ struct DesktopDashboard: View {
         .buttonStyle(.plain)
         .background {
             if gateway == nil {
-                Capsule().fill(Color(red: 0.935, green: 0.916, blue: 0.875).opacity(0.90))
+                Capsule().fill(Color(red: 0.935, green: 0.916, blue: 0.875).opacity(0.92))
             }
         }
         .glassEffect(
             gateway == nil
                 ? .identity
-                : .clear.tint(current ? peachTint.opacity(0.55) : Color.white.opacity(0.06)).interactive(),
+                : .clear.tint(current ? peachTint.opacity(0.72) : smokedGlass).interactive(),
             in: .capsule
         )
+        .overlay {
+            Capsule()
+                .strokeBorder(gateway == nil ? Color.black.opacity(0.12) : .white.opacity(0.18), lineWidth: 0.65)
+                .allowsHitTesting(false)
+        }
         .elasticPull(limit: 8)
         .disabled(viewModel.verifyingRoutes || (gateway != nil && (desktopURL == nil || status == nil)))
         .help(route.host)
