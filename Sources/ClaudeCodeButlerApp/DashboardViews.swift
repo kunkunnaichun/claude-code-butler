@@ -23,6 +23,7 @@ struct MainDashboardView: View {
     @State private var transitionTask: Task<Void, Never>?
     @Namespace private var lowerGlassNS
     @Namespace private var settingsDockNS
+    @Namespace private var clientSwitchNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let theme = ThemePalette.default
 
@@ -37,7 +38,7 @@ struct MainDashboardView: View {
                         Spacer()
                         if let release = viewModel.availableUpdate {
                             updateBadge(release: release)
-                                .frame(maxWidth: 115, alignment: .trailing)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .frame(height: 24)
                                 .transition(.opacity)
                         }
@@ -71,8 +72,10 @@ struct MainDashboardView: View {
                                 ))
                             } else if viewModel.desktopSelected {
                                 DesktopDashboard(viewModel: viewModel)
-                                    .opacity(viewModel.showSettings ? 0 : 1)
-                                    .allowsHitTesting(!viewModel.showSettings)
+                                    .transition(.asymmetric(
+                                        insertion: .opacity.combined(with: .scale(scale: 0.99, anchor: .top)),
+                                        removal: .opacity
+                                    ))
                             } else {
                                 VStack(alignment: .leading, spacing: 9) {
                                     RoutesDashboardCard(
@@ -119,7 +122,12 @@ struct MainDashboardView: View {
                     }
 
                     // Reserve bottom bar height so ScrollView stops cleanly above the dock.
+                    // Keep `终端 / 桌面` anchored on the leading edge, separate from the right-side
+                    // Settings Liquid Glass container so their glass fields never bleed together.
                     HStack(spacing: 8) {
+                        if viewModel.activeSafeguards == nil {
+                            clientSwitch
+                        }
                         Spacer()
                         Color.clear.frame(width: 26, height: 26)
                         Button { NSApplication.shared.terminate(nil) } label: {
@@ -151,6 +159,9 @@ struct MainDashboardView: View {
             .environment(\.colorScheme, .dark)
             .onChange(of: viewModel.showSettings) { _, open in
                 driveSettingsMorph(opening: open, scrollProxy: scrollProxy)
+            }
+            .onChange(of: viewModel.desktopSelected) { _, _ in
+                if viewModel.showSettings { viewModel.showSettings = false }
             }
             .onChange(of: viewModel.activeSafeguards != nil) { _, showingReport in
                 guard showingReport else { return }
@@ -231,38 +242,50 @@ struct MainDashboardView: View {
     }
 
     private var clientSwitch: some View {
-        HStack(spacing: 0) {
-            ForEach([false, true], id: \.self) { desktop in
-                let selected = viewModel.desktopSelected == desktop
-                Button {
-                    guard !selected else { return }
-                    viewModel.preferences.useDesktop = desktop
-                    viewModel.savePreferences()
-                } label: {
-                    Text(desktop ? "桌面" : "终端")
-                        .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(.white.opacity(selected ? 1 : 0.8))
+        GlassEffectContainer(spacing: 6) {
+            HStack(spacing: 0) {
+                ForEach([false, true], id: \.self) { desktop in
+                    let selected = viewModel.desktopSelected == desktop
+                    Button {
+                        guard !selected else { return }
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+                            viewModel.preferences.useDesktop = desktop
+                        }
+                        viewModel.savePreferences()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: desktop ? "macwindow" : "terminal")
+                                .font(.system(size: 9.5, weight: .semibold))
+                            Text(desktop ? "桌面" : "终端")
+                                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                        }
+                        .foregroundStyle(.white.opacity(selected ? 0.98 : 0.72))
                         .shadow(color: .black.opacity(0.45), radius: 1)
-                        .frame(width: 50, height: 24)
+                        .frame(width: 58, height: 24)
                         .contentShape(Capsule())
                         .background {
                             if selected {
                                 Capsule().fill(.clear)
-                                    .glassEffect(.regular.tint(.white.opacity(0.15)).interactive(), in: .capsule)
-                                    .glassEffectID("client-selection", in: settingsDockNS)
+                                    .glassEffect(.regular.tint(.white.opacity(0.18)).interactive(), in: .capsule)
+                                    .glassEffectID("client-selection", in: clientSwitchNS)
                                     .glassEffectTransition(.matchedGeometry)
                                     .allowsHitTesting(false)
                             }
                         }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            .padding(1)
+            .background(.black.opacity(0.32), in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.6).allowsHitTesting(false)
             }
         }
-        .padding(1)
-        .background(.black.opacity(0.30), in: Capsule())
         .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: viewModel.desktopSelected)
         .disabled(viewModel.switchingDesktop || viewModel.showSettings)
+        .opacity(viewModel.switchingDesktop || viewModel.showSettings ? 0.55 : 1)
     }
 
     /// Shared GlassEffectContainer holding the tinted merged Settings panel and the circular trigger/× button
@@ -305,7 +328,6 @@ struct MainDashboardView: View {
 
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
-                    clientSwitch
                     Button {
                         viewModel.showSettings.toggle()
                     } label: {
@@ -343,7 +365,7 @@ struct MainDashboardView: View {
 
     private func driveSettingsMorph(opening: Bool, scrollProxy: ScrollViewProxy) {
         transitionTask?.cancel()
-        if reduceMotion || viewModel.desktopSelected {
+        if reduceMotion {
             lowerContentVisible = !opening
             lowerCardsFusing = opening
             settingsSurfaceVisible = opening
@@ -353,6 +375,51 @@ struct MainDashboardView: View {
             orbScale = 1
             routesRecoilY = 0
             routesRecoilScaleY = 1
+            return
+        }
+
+        if viewModel.desktopSelected {
+            transitionTask = Task { @MainActor in
+                if opening {
+                    withAnimation(.spring(duration: 0.26, bounce: 0.14)) {
+                        settingsSurfaceVisible = true
+                        orbOffsetY = -22
+                        orbScale = 1.22
+                    }
+                    try? await Task.sleep(for: .milliseconds(180))
+                    guard !Task.isCancelled, viewModel.showSettings else { return }
+                    withAnimation(.spring(duration: 0.52, bounce: 0.42)) {
+                        orbOffsetY = 0
+                        orbScale = 1.0
+                    }
+                    withAnimation(.spring(duration: 0.24, bounce: 0.26)) {
+                        showCloseGlyph = true
+                    }
+                    withAnimation(.easeOut(duration: 0.20)) {
+                        settingsContentVisible = true
+                    }
+                } else {
+                    withAnimation(.easeOut(duration: 0.12)) {
+                        settingsContentVisible = false
+                    }
+                    withAnimation(.spring(duration: 0.22, bounce: 0.12)) {
+                        orbOffsetY = -20
+                        orbScale = 1.18
+                    }
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled, !viewModel.showSettings else { return }
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        settingsSurfaceVisible = false
+                    }
+                    withAnimation(.spring(duration: 0.46, bounce: 0.38)) {
+                        orbOffsetY = 0
+                        orbScale = 1.0
+                    }
+                    withAnimation(.spring(duration: 0.20, bounce: 0.22)) {
+                        showCloseGlyph = false
+                    }
+                }
+            }
             return
         }
 
@@ -544,12 +611,12 @@ private struct MergedSettingsSurface: View {
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.68))
                         .frame(width: 16)
-                    Text("自动检查并安装（收起后重启）")
+                    Text("自动检查并安装")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.92))
                     Spacer()
                     Toggle(
-                        "自动检查并安装（收起后重启）",
+                        "自动检查并安装",
                         isOn: Binding(
                             get: { viewModel.preferences.autoCheckUpdates },
                             set: { viewModel.preferences.autoCheckUpdates = $0; viewModel.savePreferences() }
@@ -560,6 +627,7 @@ private struct MergedSettingsSurface: View {
                     .controlSize(.small)
                 }
                 .padding(.vertical, 6.5)
+                .help("发现新版时在面板收起后自动安装并重启")
                 Divider().overlay(.white.opacity(0.12))
                 HStack(spacing: 10) {
                     Image(systemName: "rectangle.stack")
