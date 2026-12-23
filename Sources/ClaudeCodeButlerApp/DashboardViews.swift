@@ -72,6 +72,10 @@ struct MainDashboardView: View {
                                 ))
                             } else if viewModel.desktopSelected {
                                 DesktopDashboard(viewModel: viewModel)
+                                    .opacity(viewModel.showSettings ? 0.28 : 1)
+                                    .scaleEffect(viewModel.showSettings ? 0.985 : 1, anchor: .top)
+                                    .allowsHitTesting(!viewModel.showSettings)
+                                    .animation(reduceMotion ? nil : .spring(duration: 0.34, bounce: 0.14), value: viewModel.showSettings)
                                     .transition(.asymmetric(
                                         insertion: .opacity.combined(with: .scale(scale: 0.99, anchor: .top)),
                                         removal: .opacity
