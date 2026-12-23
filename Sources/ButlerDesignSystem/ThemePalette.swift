@@ -41,7 +41,7 @@ public struct ThemePalette: Sendable {
     }
 
     public func tileGlassTint(hovering: Bool) -> Color {
-        Color.black.opacity(hovering ? 0.14 : 0.24)
+        Color.white.opacity(hovering ? 0.14 : 0.065)
     }
 
     public init() {}

@@ -317,11 +317,7 @@ struct DesktopDashboard: View {
                     .padding(.horizontal, 9)
                     .frame(height: 22)
                     .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)), in: .capsule)
-                    .overlay {
-                        Capsule(style: .continuous)
-                            .strokeBorder(.white.opacity(0.11), lineWidth: 0.6)
-                            .allowsHitTesting(false)
-                    }
+                    .glassControlRim(intensity: 0.78)
             }
 
             Spacer(minLength: 4)
@@ -393,11 +389,7 @@ struct DesktopDashboard: View {
                     .padding(.horizontal, 11)
                     .frame(height: 31)
                     .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)), in: .capsule)
-                    .overlay {
-                        Capsule(style: .continuous)
-                            .strokeBorder(.white.opacity(0.11), lineWidth: 0.6)
-                            .allowsHitTesting(false)
-                    }
+                    .glassControlRim(intensity: 0.80)
                     .glassEffectID("dock-primary", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .help(choice.host ?? choice.title)
@@ -415,20 +407,17 @@ struct DesktopDashboard: View {
                                 .font(FontPalette.sans(size: 12, medium: true))
                         }
                         .foregroundStyle(theme.primaryText)
+                        .shadow(color: .black.opacity(0.28), radius: 1, y: 0.5)
                         .padding(.horizontal, 12)
                         .frame(height: 31)
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .glassEffect(
-                        .clear.tint((choice.isDestructive ? Color.orange : theme.terracotta).opacity(0.32)).interactive(),
+                        .clear.tint((choice.isDestructive ? Color.orange : theme.terracotta).opacity(0.36)).interactive(),
                         in: .capsule
                     )
-                    .overlay {
-                        Capsule(style: .continuous)
-                            .strokeBorder(.white.opacity(0.16), lineWidth: 0.65)
-                            .allowsHitTesting(false)
-                    }
+                    .glassControlRim(intensity: 0.90)
                     .glassEffectID("dock-secondary", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -444,7 +433,7 @@ struct DesktopDashboard: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .circle)
-                    .glassControlRim(intensity: 0.65)
+                    .glassControlRim(intensity: 0.82)
                     .glassEffectID("dock-orb", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()
@@ -468,12 +457,13 @@ struct DesktopDashboard: View {
                                     .font(FontPalette.sans(size: 12, medium: true))
                             }
                             .foregroundStyle(theme.primaryText)
+                            .shadow(color: .black.opacity(0.28), radius: 1, y: 0.5)
                             .padding(.horizontal, 12)
                             .frame(height: 31)
                         }
                         .buttonStyle(.plain)
                         .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .capsule)
-                        .glassControlRim(intensity: 0.55)
+                        .glassControlRim(intensity: 0.80)
                         .glassEffectID("dock-primary", in: dockGlassNS)
                         .glassEffectTransition(.matchedGeometry)
                         .elasticPull()
@@ -500,12 +490,13 @@ struct DesktopDashboard: View {
                                     .font(FontPalette.sans(size: 12, medium: true))
                             }
                             .foregroundStyle(theme.primaryText)
+                            .shadow(color: .black.opacity(0.28), radius: 1, y: 0.5)
                             .padding(.horizontal, 12)
                             .frame(height: 31)
                         }
                         .buttonStyle(.plain)
                         .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .capsule)
-                        .glassControlRim(intensity: 0.55)
+                        .glassControlRim(intensity: 0.80)
                         .glassEffectID("dock-secondary", in: dockGlassNS)
                         .glassEffectTransition(.matchedGeometry)
                         .elasticPull()
@@ -526,7 +517,7 @@ struct DesktopDashboard: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.clear.tint(theme.tileGlassTint(hovering: false)).interactive(), in: .circle)
-                    .glassControlRim(intensity: 0.65)
+                    .glassControlRim(intensity: 0.82)
                     .glassEffectID("dock-orb", in: dockGlassNS)
                     .glassEffectTransition(.matchedGeometry)
                     .elasticPull()

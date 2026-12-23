@@ -81,9 +81,10 @@ public struct ButlerGlassActionStyle: ButtonStyle {
         let theme = ThemePalette.default
         let isPaused = paused > 0.01
         let tint = highlight
-            ? theme.terracotta.opacity(0.24)
-            : (isPaused ? Color.clear : (routeTile ? theme.tileGlassTint(hovering: hovering) : Color.black.opacity(hovering ? 0.14 : 0.22)))
+            ? theme.terracotta.opacity(hovering ? 0.42 : 0.34)
+            : (isPaused ? Color.clear : (routeTile ? theme.tileGlassTint(hovering: hovering) : Color.white.opacity(hovering ? 0.14 : 0.07)))
         configuration.label
+            .shadow(color: isPaused ? .clear : .black.opacity(0.28), radius: 1, y: 0.5)
             .contentShape(Rectangle())
             .background {
                 if routeTile && paused > 0 {
@@ -105,8 +106,19 @@ public struct ButlerGlassActionStyle: ButtonStyle {
                     shape.strokeBorder(Color.black.opacity(0.14 * Double(paused)), lineWidth: 0.65)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 } else {
-                    shape.strokeBorder(.white.opacity(hovering ? 0.20 : (routeTile ? 0.09 : 0.14)), lineWidth: 0.6)
-                        .allowsHitTesting(false).accessibilityHidden(true)
+                    shape.strokeBorder(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .white.opacity(hovering ? 0.46 : (highlight ? 0.40 : 0.32)), location: 0.0),
+                                .init(color: .white.opacity(hovering ? 0.12 : 0.08), location: 0.48),
+                                .init(color: .white.opacity(hovering ? 0.26 : 0.18), location: 1.0)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.75
+                    )
+                    .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .overlay {
