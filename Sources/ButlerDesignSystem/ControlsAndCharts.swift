@@ -78,16 +78,15 @@ public struct ButlerGlassActionStyle: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         let shape = Capsule(style: .continuous)
-        let theme = ThemePalette.default
         let isPaused = paused > 0.01
+        let peach = Color(red: 0.62, green: 0.42, blue: 0.30)
         let glass: Glass = {
             if isPaused { return .identity }
-            if highlight { return .regular.tint(theme.terracotta.opacity(hovering ? 0.56 : 0.44)).interactive() }
-            let whiteFrost = routeTile ? theme.tileGlassTint(hovering: hovering) : Color.white.opacity(hovering ? 0.24 : 0.15)
-            return Glass.regular.tint(whiteFrost).interactive()
+            if highlight { return .regular.tint(peach.opacity(hovering ? 0.86 : 0.72)).interactive() }
+            return (hovering ? Glass.regular.tint(.white.opacity(0.08)) : Glass.regular).interactive()
         }()
         configuration.label
-            .shadow(color: isPaused ? .clear : .black.opacity(0.35), radius: 1.2, y: 0.5)
+            .shadow(color: isPaused ? .clear : .black.opacity(0.32), radius: 1, y: 0.5)
             .contentShape(Rectangle())
             .background {
                 if routeTile && paused > 0 {
@@ -101,18 +100,6 @@ public struct ButlerGlassActionStyle: ButtonStyle {
                             Rectangle().scaleEffect(x: max(0.001, paused), y: 1, anchor: .leading)
                         }
                     }
-                } else if !isPaused {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .white.opacity(hovering ? 0.16 : 0.11), location: 0.0),
-                            .init(color: .white.opacity(0.02), location: 0.55),
-                            .init(color: .white.opacity(0.05), location: 1.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .clipShape(shape)
-                    .allowsHitTesting(false)
                 }
             }
             .glassEffect(glass, in: shape)
@@ -120,20 +107,6 @@ public struct ButlerGlassActionStyle: ButtonStyle {
                 if routeTile && isPaused {
                     shape.strokeBorder(Color.black.opacity(0.14 * Double(paused)), lineWidth: 0.65)
                         .allowsHitTesting(false).accessibilityHidden(true)
-                } else {
-                    shape.strokeBorder(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .white.opacity(hovering ? 0.68 : (highlight ? 0.58 : 0.50)), location: 0.0),
-                                .init(color: .white.opacity(hovering ? 0.22 : 0.16), location: 0.48),
-                                .init(color: .white.opacity(hovering ? 0.44 : 0.34), location: 1.0)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.9
-                    )
-                    .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .overlay {

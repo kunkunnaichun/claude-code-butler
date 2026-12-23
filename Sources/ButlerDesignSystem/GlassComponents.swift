@@ -156,6 +156,7 @@ public extension View {
         tint: Color? = nil,
         fillHeight: Bool = false,
         isGlassActive: Bool = true,
+        useGlassContainer: Bool = true,
         cornerRadius: CGFloat = 20,
         borderOpacity: Double = 1.0
     ) -> some View {
@@ -164,7 +165,14 @@ public extension View {
             .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
             .foregroundStyle(theme.primaryText)
             .environment(\.colorScheme, .dark)
-            .butlerPanelGlass(glassTint, active: isGlassActive, cornerRadius: cornerRadius)
+            .butlerPanelGlass(glassTint, active: isGlassActive && useGlassContainer, cornerRadius: cornerRadius)
+            .background {
+                if isGlassActive && !useGlassContainer {
+                    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    shape.fill(glassTint)
+                        .background(.ultraThinMaterial, in: shape)
+                }
+            }
             .overlay {
                 if isGlassActive && borderOpacity > 0.01 {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

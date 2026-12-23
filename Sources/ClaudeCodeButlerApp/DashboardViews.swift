@@ -932,7 +932,7 @@ private struct RoutesDashboardCard: View {
                 Text(error).font(FontPalette.sans(size: 11.5)).foregroundStyle(theme.terracotta)
             }
         }
-        .butlerCrystalCard(theme)
+        .butlerCrystalCard(theme, useGlassContainer: false)
     }
 
     private var emptyOnboarding: some View {
