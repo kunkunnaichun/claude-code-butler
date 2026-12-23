@@ -17,6 +17,7 @@ public struct ElasticPullModifier: ViewModifier {
         let stretch = (abs(dx) - abs(dy)) / limit
         let tension: CGFloat = limit >= 10 ? 0.044 : 0.026
         content
+            .liquidLift(limit >= 10 ? 0.018 : 0.045)
             .scaleEffect(x: 1 + stretch * tension, y: 1 - stretch * tension)
             .offset(x: dx, y: dy)
             .highPriorityGesture(
@@ -76,7 +77,7 @@ public struct ButlerGlassActionStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let shape = RoundedRectangle(cornerRadius: routeTile ? (pressed && !reduceMotion ? 17 : 13) : 10, style: .continuous)
+        let shape = Capsule(style: .continuous)
         let theme = ThemePalette.default
         let isPaused = paused > 0.01
         let tint = highlight
@@ -125,7 +126,7 @@ public struct ButlerGlassActionStyle: ButtonStyle {
                 }
             }
             .scaleEffect(pressed && !reduceMotion ? (routeTile ? 0.987 : 0.975) : 1)
-            .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.20), value: pressed)
+            .animation(reduceMotion ? nil : LiquidMotion.press, value: pressed)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovering)
             .onContinuousHover { phase in
                 switch phase {

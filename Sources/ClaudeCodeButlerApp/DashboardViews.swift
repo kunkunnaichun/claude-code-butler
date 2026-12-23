@@ -7,6 +7,8 @@ struct MainDashboardView: View {
     let viewModel: ButlerViewModel
     let collapse: () -> Void
     let onToggleWide: (Bool) -> Void
+    var onDesktopHeight: (CGFloat?) -> Void = { _ in }
+    @State private var desktopHeight: CGFloat = 0
 
     @State private var lowerCardsFusing = false
     @State private var lowerContentVisible = true
@@ -23,6 +25,7 @@ struct MainDashboardView: View {
     @State private var transitionTask: Task<Void, Never>?
     @Namespace private var lowerGlassNS
     @Namespace private var settingsDockNS
+    @State private var splitClients = false
     @Namespace private var clientSwitchNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let theme = ThemePalette.default
@@ -72,6 +75,7 @@ struct MainDashboardView: View {
                                 ))
                             } else if viewModel.desktopSelected {
                                 DesktopDashboard(viewModel: viewModel)
+                                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { desktopHeight = $0 }
                                     .opacity(viewModel.showSettings ? 0.28 : 1)
                                     .scaleEffect(viewModel.showSettings ? 0.985 : 1, anchor: .top)
                                     .allowsHitTesting(!viewModel.showSettings)
@@ -133,13 +137,13 @@ struct MainDashboardView: View {
                             clientSwitch
                         }
                         Spacer()
-                        Color.clear.frame(width: 26, height: 26)
+                        Color.clear.frame(width: 30, height: 30)
                         Button { NSApplication.shared.terminate(nil) } label: {
                             Image(systemName: "power")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.94))
                                 .shadow(color: .black.opacity(0.55), radius: 1)
-                                .frame(width: 26, height: 26)
+                                .frame(width: 30, height: 30)
                         }
                         .buttonStyle(GlassControlButtonStyle(tint: Color.black.opacity(0.30)))
                         .elasticPull()
@@ -160,6 +164,10 @@ struct MainDashboardView: View {
                 }
             }
             .coordinateSpace(name: "dashboard-stage")
+            .onChange(of: viewModel.desktopSelected && !viewModel.showSettings && desktopHeight > 0
+                      ? desktopHeight : nil, initial: true) { _, value in
+                onDesktopHeight(value)
+            }
             .environment(\.colorScheme, .dark)
             .onChange(of: viewModel.showSettings) { _, open in
                 driveSettingsMorph(opening: open, scrollProxy: scrollProxy)
@@ -246,48 +254,49 @@ struct MainDashboardView: View {
     }
 
     private var clientSwitch: some View {
-        GlassEffectContainer(spacing: 6) {
-            HStack(spacing: 0) {
+        let split = splitClients && !reduceMotion
+        return GlassEffectContainer(spacing: 5) {
+            HStack(spacing: split ? 8 : 0) {
                 ForEach([false, true], id: \.self) { desktop in
                     let selected = viewModel.desktopSelected == desktop
+                    let label = desktop ? "桌面" : "终端"
                     Button {
                         guard !selected else { return }
-                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
-                            viewModel.preferences.useDesktop = desktop
-                        }
+                        viewModel.preferences.useDesktop = desktop
                         viewModel.savePreferences()
                     } label: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 5) {
                             Image(systemName: desktop ? "macwindow" : "terminal")
-                                .font(.system(size: 9.5, weight: .semibold))
-                            Text(desktop ? "桌面" : "终端")
-                                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
-                        }
-                        .foregroundStyle(.white.opacity(selected ? 0.98 : 0.72))
-                        .shadow(color: .black.opacity(0.45), radius: 1)
-                        .frame(width: 58, height: 24)
-                        .contentShape(Capsule())
-                        .background {
-                            if selected {
-                                Capsule().fill(.clear)
-                                    .glassEffect(.regular.tint(.white.opacity(0.18)).interactive(), in: .capsule)
-                                    .glassEffectID("client-selection", in: clientSwitchNS)
-                                    .glassEffectTransition(.matchedGeometry)
-                                    .allowsHitTesting(false)
+                                .font(.system(size: 11, weight: .semibold))
+                            if selected || !split {
+                                Text(label).font(.system(size: 11.5, weight: .medium))
+                                    .fixedSize().transition(.scale(scale: 0.65).combined(with: .opacity))
                             }
                         }
+                        .foregroundStyle(.white.opacity(selected ? 1 : 0.78))
+                        .frame(width: split ? (selected ? 76 : 28) : 58, height: split ? 28 : 24)
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .glassEffect(selected || split
+                        ? .clear.tint(selected ? theme.terracotta.opacity(0.40) : .white.opacity(0.06))
+                        : .identity, in: .capsule)
+                    .glassEffectID(selected ? "selected" : "other", in: clientSwitchNS)
+                    .glassEffectTransition(.matchedGeometry)
+                    .accessibilityLabel(label)
+                    .help(label)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            .padding(1)
-            .background(.black.opacity(0.32), in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.6).allowsHitTesting(false)
-            }
+            .padding(2)
+            .background(.black.opacity(split ? 0 : 0.23), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(split ? 0 : 0.16), lineWidth: 0.65).allowsHitTesting(false))
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: viewModel.desktopSelected)
+        .frame(width: 122, height: 32)
+        .contentShape(Rectangle())
+        .onHover { splitClients = $0 }
+        .animation(reduceMotion ? nil : LiquidMotion.settle, value: splitClients)
+        .animation(reduceMotion ? nil : LiquidMotion.settle, value: viewModel.desktopSelected)
         .disabled(viewModel.switchingDesktop || viewModel.showSettings)
         .opacity(viewModel.switchingDesktop || viewModel.showSettings ? 0.55 : 1)
     }
@@ -340,7 +349,7 @@ struct MainDashboardView: View {
                             .foregroundStyle(.white.opacity(0.95))
                             .shadow(color: .black.opacity(0.45), radius: 1)
                             .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 26, height: 26)
+                            .frame(width: 30, height: 30)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -360,7 +369,7 @@ struct MainDashboardView: View {
 
                     // Match the trailing power button footprint so it sits calmly outside the glass container.
                     Color.clear
-                        .frame(width: 26, height: 26)
+                        .frame(width: 30, height: 30)
                         .allowsHitTesting(false)
                 }
             }

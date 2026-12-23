@@ -118,7 +118,7 @@ public struct GlassControlButtonStyle: ButtonStyle {
         }
         .scaleEffect(reduceMotion ? 1 : (pressed ? 0.97 : 1))
         .opacity(isEnabled ? 1 : 0.55)
-        .animation(.spring(duration: 0.22, bounce: 0.23), value: pressed)
+        .animation(reduceMotion ? nil : LiquidMotion.press, value: pressed)
         .animation(.easeOut(duration: 0.16), value: activeHover)
         .onContinuousHover { phase in
             switch phase {

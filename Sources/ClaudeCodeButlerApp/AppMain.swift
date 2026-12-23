@@ -44,9 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.autosaveName = "ClaudeCodeButlerStatusItem"
         item.isVisible = true
         if let button = item.button {
-            let image = NSImage(systemSymbolName: "asterisk", accessibilityDescription: vm.config.displayName)
-            image?.isTemplate = true
-            button.image = image
+            // AppKit sizes its hit area from the image even when SwiftUI draws the glyph.
+            let side = NSStatusBar.system.thickness
+            button.image = NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in true }
+            button.imagePosition = .imageOnly
+            button.setAccessibilityLabel(vm.config.displayName)
+            button.addSubview(MenuGlass(frame: button.bounds))
             button.toolTip = vm.config.displayName
             button.target = self
             button.action = #selector(togglePanel)

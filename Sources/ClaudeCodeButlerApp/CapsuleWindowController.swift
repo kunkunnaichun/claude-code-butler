@@ -6,6 +6,8 @@ import SwiftUI
 struct SingleCapsuleLabel: View {
     let viewModel: ButlerViewModel
     let onOpen: () -> Void
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     private var statusText: String {
         if let status = viewModel.installProgress { return status }
@@ -22,6 +24,9 @@ struct SingleCapsuleLabel: View {
             HStack(spacing: 8) {
                 Image(systemName: "asterisk")
                     .frame(width: 17)
+                    .rotationEffect(.degrees(hovering && !reduced ? 30 : 0))
+                    .scaleEffect(hovering && !reduced ? 1.15 : 1)
+                    .animation(reduced ? nil : LiquidMotion.settle, value: hovering)
                 Text(viewModel.config.displayName)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
@@ -41,6 +46,7 @@ struct SingleCapsuleLabel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .task {
             await viewModel.refreshUsage()
         }
@@ -64,6 +70,9 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     private var contentPlacement: (top: NSLayoutConstraint, x: NSLayoutConstraint, width: NSLayoutConstraint, height: NSLayoutConstraint)?
     private var menuFlight: (frame: NSRect, anchor: NSPoint)?
     private var menuAnimationID = 0
+    private var menuGlass: MenuGlass? {
+        statusItem.button?.subviews.compactMap { $0 as? MenuGlass }.first
+    }
     private var expanded = false
     private var dismissing = false
     private var wideReport = false
@@ -74,7 +83,11 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     private let panelMotionDuration: TimeInterval = 0.42
     private let panelMotionCurve = CAMediaTimingFunction(controlPoints: 0.3, 0.12, 0.15, 1)
     private let capsuleSize = NSSize(width: 326, height: 40)
-    private let dashboardSize = NSSize(width: 560, height: 672)
+    private var measuredDesktopHeight: CGFloat = 374
+    private var dashboardSize: NSSize {
+        let compact = viewModel.desktopSelected && !viewModel.showSettings
+        return NSSize(width: 560, height: compact ? measuredDesktopHeight : 672)
+    }
 
     init(viewModel: ButlerViewModel, statusItem: NSStatusItem) {
         self.viewModel = viewModel
@@ -149,6 +162,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
 
     private func showCapsule(animateEntrance: Bool) {
         guard let (screen, anchor, hasMenuAnchor) = panelAnchor() else { return }
+        menuGlass?.state.visible = true
         let shown = position(capsuleSize, anchor: anchor, bounds: screen.visibleFrame)
         if !animateEntrance || !hasMenuAnchor || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             if menuFlight != nil { finishMenuMotion(opening: true) }
@@ -316,7 +330,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
         menuAnimationID += 1
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if !opening { panel.orderOut(nil) }
+        if !opening { menuGlass?.state.visible = false; panel.orderOut(nil) }
         if let flight = menuFlight {
             for capsule in currentContent?.subviews ?? [] {
                 capsule.layer?.removeAnimation(forKey: "menu-shape")
@@ -390,7 +404,12 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
             rootView: MainDashboardView(
                 viewModel: viewModel,
                 collapse: { [weak self] in self?.setExpanded(false) },
-                onToggleWide: { [weak self] wide in self?.setWide(wide) }
+                onToggleWide: { [weak self] wide in self?.setWide(wide) },
+                onDesktopHeight: { [weak self] height in
+                    guard let self, self.expanded, !self.wideReport else { return }
+                    if let height { self.measuredDesktopHeight = min(672, max(320, height + 112)) }
+                    self.setWide(false)
+                }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         )
@@ -428,13 +447,14 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     }
 
     private func setWide(_ wide: Bool) {
-        guard expanded, wideReport != wide, !transitioning,
+        guard expanded, !transitioning, !dismissing,
               let (screen, anchor, _) = panelAnchor(),
               let placement = contentPlacement else { return }
         wideReport = wide
         let targetWidth = wide ? min(840, screen.visibleFrame.width - 24) : min(dashboardSize.width, screen.visibleFrame.width - 16)
         let targetHeight = min(wide ? 620 : dashboardSize.height, max(240, screen.visibleFrame.height - 16))
         let size = NSSize(width: targetWidth, height: targetHeight)
+        guard placement.width.constant != targetWidth || placement.height.constant != targetHeight else { return }
         let targetFrame = position(size, anchor: anchor, bounds: screen.visibleFrame)
 
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -458,6 +478,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
         } completionHandler: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
+                guard self.expanded, !self.transitioning else { return }
                 self.restorePanelSurface(visible: true)
                 self.contentStage.layoutSubtreeIfNeeded()
             }
@@ -557,6 +578,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
                 CATransaction.commit()
                 self.transitioning = false
                 self.viewModel.dashboardReady = targetExpanded
+                if targetExpanded && self.viewModel.desktopSelected { self.setWide(false) }
             }
         }
 
