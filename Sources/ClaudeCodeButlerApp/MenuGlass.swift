@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 import ButlerDesignSystem
 
 @Observable @MainActor
@@ -12,23 +13,46 @@ private struct MenuOrb: View {
     let state: MenuGlassState
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @State private var seasonal: NSImage?
+
+    private func refreshIcon() {
+        let name = SeasonalIcon.name(at: Date())
+        seasonal = name.flatMap {
+            Bundle.main.url(forResource: $0, withExtension: "png", subdirectory: "SeasonalIcons")
+        }.flatMap { NSImage(contentsOf: $0) }
+        NSApp.applicationIconImage = seasonal
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
             let hot = state.hovering && !reduced
             let diameter = max(0, side - (hot ? 1 : 5))
-            Image(systemName: "asterisk")
-                .font(.system(size: min(14, side * 0.54), weight: .bold))
-                .rotationEffect(.degrees(hot ? 30 : 0))
-                .frame(width: diameter, height: diameter)
-                .background(.primary.opacity(opaque ? 0.14 : 0.03), in: Circle())
-                .glassEffect(opaque ? .identity : .clear.tint(state.visible
-                    ? ThemePalette.default.terracotta.opacity(0.28) : .white.opacity(0.07)), in: .circle)
-                .overlay(Circle().strokeBorder(.primary.opacity(hot ? 0.38 : 0.15), lineWidth: 0.6))
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .animation(reduced ? nil : LiquidMotion.settle, value: hot)
-                .animation(reduced ? nil : LiquidMotion.settle, value: state.visible)
+            if let seasonal {
+                Image(nsImage: seasonal)
+                    .resizable().scaledToFit()
+                    .frame(width: side, height: side)
+                    .scaleEffect(hot ? 1.08 : 1)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+            } else {
+                Image(systemName: "asterisk")
+                    .font(.system(size: min(14, side * 0.54), weight: .bold))
+                    .rotationEffect(.degrees(hot ? 30 : 0))
+                    .frame(width: diameter, height: diameter)
+                    .background(.primary.opacity(opaque ? 0.14 : 0.03), in: Circle())
+                    .glassEffect(opaque ? .identity : .clear.tint(state.visible
+                        ? ThemePalette.default.terracotta.opacity(0.28) : .white.opacity(0.07)), in: .circle)
+                    .overlay(Circle().strokeBorder(.primary.opacity(hot ? 0.38 : 0.15), lineWidth: 0.6))
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .animation(reduced ? nil : LiquidMotion.settle, value: hot)
+                    .animation(reduced ? nil : LiquidMotion.settle, value: state.visible)
+            }
         }
+        .onAppear { refreshIcon() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshIcon() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refreshIcon() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange)) { _ in refreshIcon() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in refreshIcon() }
         .accessibilityHidden(true)
     }
 }

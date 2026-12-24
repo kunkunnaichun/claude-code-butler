@@ -1000,6 +1000,7 @@ struct RouteSuspensionPopover: View {
 }
 
 struct RouteTileButton: View {
+    @Environment(\.panelAppearance) private var appearance
     let theme: ThemePalette
     let route: RouteEntry
     let modelLabel: String
@@ -1049,7 +1050,7 @@ struct RouteTileButton: View {
                         .animation(.spring(duration: 0.28, bounce: 0.45), value: lockHover)
                 }
                 Text(route.name)
-                    .font(FontPalette.sans(size: 13, medium: !isBanned))
+                    .font(FontPalette.sans(size: appearance == .liquid ? 14 : 13, medium: !isBanned))
                     .foregroundStyle(isBanned ? theme.warmInk : theme.primaryText)
                     .lineLimit(1)
                 Spacer(minLength: 3)
@@ -1081,7 +1082,7 @@ struct RouteTileButton: View {
                     Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(theme.tertiaryText)
                 }
             }
-            .padding(.horizontal, 12).frame(height: 35).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).frame(height: appearance.routeHeight).frame(maxWidth: .infinity, alignment: .leading)
             .animation(.spring(duration: 0.22, bounce: 0.12), value: isBanned)
         }
 

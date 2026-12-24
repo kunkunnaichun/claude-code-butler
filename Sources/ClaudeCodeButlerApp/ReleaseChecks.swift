@@ -17,6 +17,7 @@ enum ReleaseChecks {
                   !vm.modelCatalog.families.isEmpty,
                   vm.routeDiscovery.loadRoutes().isEmpty,
                   vm.preferences.selectedFamily == "auto",
+                  vm.preferences.panelAppearance == .liquid,
                   !fm.fileExists(atPath: paths.routesFileURL.path),
                   Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String == vm.config.shortVersion,
                   Bundle.main.infoDictionary?["CFBundleVersion"] as? String == vm.config.buildNumber

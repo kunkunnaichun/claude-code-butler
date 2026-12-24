@@ -32,6 +32,10 @@ if [ "$CONFIG" = release ]; then strip -S -x "$CONTENTS_DIR/MacOS/$EXEC_NAME"; f
 cp "$ROOT/Sources/ButlerCore/Resources/default-models.json" "$CONTENTS_DIR/Resources/default-models.json"
 cp "$ROOT/Resources/ThirdPartyNotices.txt" "$CONTENTS_DIR/Resources/ThirdPartyNotices.txt"
 cp "$ROOT/Artwork/AppIcon.icns" "$CONTENTS_DIR/Resources/AppIcon.icns"
+mkdir -p "$CONTENTS_DIR/Resources/SeasonalIcons"
+for icon in Clawd-Christmas Clawd-2027 Laba LittleYearNorth LittleYearSouth WanderingEarth3 SleepIn BackToWork SpringCleaning Clawd-Spring GodOfWealth Valentine Lantern; do
+  cp "$ROOT/Artwork/Clawd-Icons/$icon.png" "$CONTENTS_DIR/Resources/SeasonalIcons/"
+done
 
 
 cat > "$CONTENTS_DIR/Info.plist" <<PLIST

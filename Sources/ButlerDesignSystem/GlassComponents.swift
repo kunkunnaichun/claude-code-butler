@@ -130,22 +130,52 @@ public struct GlassControlButtonStyle: ButtonStyle {
 }
 
 private struct ButlerCardBackingModifier: ViewModifier {
-    let tint: Color
+    let theme: ThemePalette
+    let classicTint: Color
     let active: Bool
-    let useGlassContainer: Bool
+    let fusing: Bool
     let cornerRadius: CGFloat
+    let borderOpacity: Double
+    @Environment(\.panelAppearance) private var appearance
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var opaque
 
     func body(content: Content) -> some View {
-        if active && useGlassContainer {
-            content.butlerPanelGlass(tint, active: true, cornerRadius: cornerRadius)
-        } else if active {
-            content.background {
-                let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                // The window already supplies the backdrop. Keep only the warm wash here.
-                shape.fill(tint)
+        let liquid = appearance == .liquid
+        let tint = liquid ? theme.liquidCardTint(increasedContrast: contrast == .increased) : classicTint
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        // An identity glass effect on a parent still flattens the native glass
+        // inside its children on a translucent NSPanel. Omit that layer entirely.
+        Group {
+            if !active {
+                content
+            } else if opaque {
+                content.background(theme.espresso, in: shape)
+            } else if liquid && !fusing {
+                content.background { shape.fill(tint) }
+            } else {
+                content.butlerPanelGlass(tint, cornerRadius: cornerRadius)
             }
-        } else {
-            content
+        }
+        .overlay {
+            if active && borderOpacity > 0.01 {
+                shape.strokeBorder(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white.opacity(0.22 * borderOpacity), location: 0.0),
+                            .init(color: .clear, location: 0.18),
+                            .init(color: .clear, location: 0.84),
+                            .init(color: .white.opacity(0.07 * borderOpacity), location: 1.0)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.65
+                )
+                .shadow(color: tint.opacity(0.45 * borderOpacity), radius: 4, y: 1.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
         }
     }
 }
@@ -192,41 +222,18 @@ public extension View {
         tint: Color? = nil,
         fillHeight: Bool = false,
         isGlassActive: Bool = true,
-        useGlassContainer: Bool = true,
+        fusing: Bool = false,
         cornerRadius: CGFloat = 20,
         borderOpacity: Double = 1.0
     ) -> some View {
-        let glassTint = tint ?? theme.cardTint
-        return padding(isGlassActive ? 12 : 4)
+        padding(isGlassActive ? 12 : 4)
             .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
             .foregroundStyle(theme.primaryText)
             .environment(\.colorScheme, .dark)
             .modifier(ButlerCardBackingModifier(
-                tint: glassTint,
-                active: isGlassActive,
-                useGlassContainer: useGlassContainer,
-                cornerRadius: cornerRadius
+                theme: theme, classicTint: tint ?? theme.cardTint,
+                active: isGlassActive, fusing: fusing,
+                cornerRadius: cornerRadius, borderOpacity: borderOpacity
             ))
-            .overlay {
-                if isGlassActive && borderOpacity > 0.01 {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .white.opacity(0.22 * borderOpacity), location: 0.0),
-                                    .init(color: .clear, location: 0.18),
-                                    .init(color: .clear, location: 0.84),
-                                    .init(color: .white.opacity(0.07 * borderOpacity), location: 1.0)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.65
-                        )
-                        .shadow(color: glassTint.opacity(0.45 * borderOpacity), radius: 4, y: 1.5)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
     }
 }

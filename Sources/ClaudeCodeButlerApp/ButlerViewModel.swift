@@ -14,6 +14,7 @@ public struct AppPreferences: Codable, Sendable, Equatable {
     public var useDesktop: Bool?
     public var autoCheckUpdates: Bool
     public var modelPickerStyle: String
+    public var panelAppearance: PanelAppearance
     public var skippedVersion: String?
     public var capsuleOriginX: Double?
     public var capsuleOriginY: Double?
@@ -27,6 +28,7 @@ public struct AppPreferences: Codable, Sendable, Equatable {
         sessionLabels: [String: String] = [:],
         autoCheckUpdates: Bool = true,
         modelPickerStyle: String = "legacy",
+        panelAppearance: PanelAppearance = .liquid,
         skippedVersion: String? = nil,
         capsuleOriginX: Double? = nil,
         capsuleOriginY: Double? = nil
@@ -39,6 +41,7 @@ public struct AppPreferences: Codable, Sendable, Equatable {
         self.sessionLabels = sessionLabels
         self.autoCheckUpdates = autoCheckUpdates
         self.modelPickerStyle = modelPickerStyle
+        self.panelAppearance = panelAppearance
         self.skippedVersion = skippedVersion
         self.capsuleOriginX = capsuleOriginX
         self.capsuleOriginY = capsuleOriginY
@@ -55,6 +58,8 @@ public struct AppPreferences: Codable, Sendable, Equatable {
         useDesktop = try c.decodeIfPresent(Bool.self, forKey: .useDesktop)
         autoCheckUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
         modelPickerStyle = try c.decodeIfPresent(String.self, forKey: .modelPickerStyle) ?? "legacy"
+        // Older files and unknown future appearance names keep the other preferences intact.
+        panelAppearance = (try? c.decode(PanelAppearance.self, forKey: .panelAppearance)) ?? .liquid
         skippedVersion = try c.decodeIfPresent(String.self, forKey: .skippedVersion)
         capsuleOriginX = try c.decodeIfPresent(Double.self, forKey: .capsuleOriginX)
         capsuleOriginY = try c.decodeIfPresent(Double.self, forKey: .capsuleOriginY)

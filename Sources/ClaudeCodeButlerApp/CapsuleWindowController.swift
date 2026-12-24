@@ -83,10 +83,10 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     private let panelMotionDuration: TimeInterval = 0.42
     private let panelMotionCurve = CAMediaTimingFunction(controlPoints: 0.3, 0.12, 0.15, 1)
     private let capsuleSize = NSSize(width: 326, height: 40)
-    private var measuredDesktopHeight: CGFloat = 374
+    private var measuredDashboardHeight: CGFloat?
     private var dashboardSize: NSSize {
-        let compact = viewModel.desktopSelected && !viewModel.showSettings
-        return NSSize(width: 560, height: compact ? measuredDesktopHeight : 672)
+        let height = measuredDashboardHeight ?? (viewModel.desktopSelected ? 374 : 672)
+        return NSSize(width: 560, height: viewModel.showSettings ? 672 : height)
     }
 
     init(viewModel: ButlerViewModel, statusItem: NSStatusItem) {
@@ -405,10 +405,10 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
                 viewModel: viewModel,
                 collapse: { [weak self] in self?.setExpanded(false) },
                 onToggleWide: { [weak self] wide in self?.setWide(wide) },
-                onDesktopHeight: { [weak self] height in
+                onAppearanceChange: { [weak self] in self?.updateGlassTransmission() },
+                onDashboardHeight: { [weak self] height in
                     guard let self, self.expanded, !self.wideReport else { return }
-                    self.updateGlassTransmission()
-                    if let height { self.measuredDesktopHeight = min(672, max(320, height + 112)) }
+                    if let height { self.measuredDashboardHeight = min(672, max(320, height + 112)) }
                     self.setWide(false)
                 }
             )
@@ -582,7 +582,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
                 CATransaction.commit()
                 self.transitioning = false
                 self.viewModel.dashboardReady = targetExpanded
-                if targetExpanded && self.viewModel.desktopSelected { self.setWide(false) }
+                if targetExpanded { self.setWide(false) }
             }
         }
 
@@ -624,11 +624,8 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
         updateGlassTransmission()
     }
 
-    /// The desktop lenses need the detail behind the panel. Keep the outer glass
-    /// for the rim and header, but avoid blurring the scene a second time.
     private func updateGlassTransmission() {
-        let clearDesktop = viewModel.desktopSelected && !viewModel.showSettings && !wideReport
-        expandedGlass?.material.alphaValue = clearDesktop ? 0.30 : 1
+        expandedGlass?.material.alphaValue = wideReport ? 1 : viewModel.preferences.panelAppearance.materialOpacity
     }
 
     private func animateFrostedHeader(expanding: Bool) {

@@ -69,6 +69,10 @@ public struct ButlerGlassActionStyle: ButtonStyle {
     private var hovering: Bool { pointer != nil }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.panelAppearance) private var appearance
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
     public init(routeTile: Bool = false, paused: CGFloat = 0, highlight: Bool = false) {
         self.routeTile = routeTile
         self.paused = paused
@@ -76,58 +80,112 @@ public struct ButlerGlassActionStyle: ButtonStyle {
     }
 
     public func makeBody(configuration: Configuration) -> some View {
-        let pressed = configuration.isPressed
-        let shape = Capsule(style: .continuous)
-        let isPaused = paused > 0.01
-        let peach = Color(red: 1, green: 0.64, blue: 0.38)
-        let glass: Glass = {
-            if isPaused || routeTile || highlight { return .identity }
-            return (hovering ? Glass.regular.tint(.white.opacity(0.08)) : Glass.regular).interactive()
-        }()
-        configuration.label
-            .environment(\.colorScheme, .dark)
-            .shadow(color: isPaused ? .clear : .black.opacity(0.42), radius: 1.4, y: 0.5)
-            .contentShape(Rectangle())
+        let down = configuration.isPressed && !reduceMotion
+        let liquidRoute = appearance == .liquid && routeTile
+        Group {
+            if appearance == .classic {
+                classic(configuration)
+            } else if routeTile {
+                routeLens(configuration)
+            } else {
+                action(configuration)
+            }
+        }
+        .scaleEffect(down ? (liquidRoute ? 0.976 : (routeTile ? 0.987 : 0.975)) : 1)
+        .opacity(enabled ? 1 : 0.64)
+        .animation(reduceMotion ? nil : LiquidMotion.press, value: configuration.isPressed)
+        .onContinuousHover { phase in
+            guard enabled, !reduceMotion else { return }
+            switch phase {
+            case .active(let point): pointer = point
+            case .ended: pointer = nil
+            }
+        }
+        .onChange(of: enabled) { _, _ in pointer = nil }
+    }
+
+    private func routeLens(_ configuration: Configuration) -> some View {
+        let unavailable = paused > 0.01
+        let orange = Color(red: 1, green: 0.43, blue: 0.085)
+        return configuration.label
+            .shadow(color: unavailable ? .clear : .black.opacity(0.70), radius: 1.4, y: 0.6)
+            .shadow(color: unavailable ? .clear : .black.opacity(0.30), radius: 4, y: 1)
             .background {
-                if routeTile && !isPaused {
-                    // Tint each lens in place. No moving selection overlay.
-                    shape.fill(Color.white.opacity(hovering ? 0.10 : 0.04))
-                    shape.fill(LinearGradient(colors: [
-                        Color(red: 1, green: 0.53, blue: 0.17).opacity(0.64),
-                        Color(red: 0.94, green: 0.36, blue: 0.07).opacity(0.49)
-                    ], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .opacity(highlight ? 1 : 0)
-                } else if highlight && !isPaused {
-                    shape.fill(peach.opacity(hovering ? 0.31 : 0.22))
-                }
-                if routeTile && paused > 0 {
-                    ZStack {
-                        shape.fill(Color.black.opacity(0.22))
-                        ZStack {
-                            shape.fill(Color(red: 0.935, green: 0.916, blue: 0.875).opacity(0.92))
-                            DiagonalCautionStripes(color: Color.black.opacity(0.032)).clipShape(shape)
-                        }
-                        .mask(alignment: .leading) {
-                            Rectangle().scaleEffect(x: max(0.001, paused), y: 1, anchor: .leading)
-                        }
+                if unavailable {
+                    pausedBackground(Capsule())
+                } else {
+                    GeometryReader { geo in
+                        LiquidLens(tint: highlight ? orange : nil,
+                                   amount: highlight ? 0.38 : 0.44,
+                                   focus: enabled && !reduceMotion ? pointer.map {
+                                       UnitPoint(x: $0.x / max(1, geo.size.width), y: $0.y / max(1, geo.size.height))
+                                   } : nil, pressed: configuration.isPressed)
                     }
                 }
             }
-            .clearLensEdge(active: !isPaused && (routeTile || highlight))
-            .glassEffect(glass, in: shape)
-            .environment(\.colorScheme, (isPaused || routeTile || highlight) ? .dark : .light)
+            .contentShape(Capsule())
+    }
+
+    private func action(_ configuration: Configuration) -> some View {
+        let peach = Color(red: 1, green: 0.64, blue: 0.38)
+        let glass: Glass = .clear.tint(.black.opacity(hovering ? 0.10 : 0.18))
+        return configuration.label
+            .environment(\.colorScheme, .dark)
+            .shadow(color: .black.opacity(0.42), radius: 1.4, y: 0.5)
+            .contentShape(Capsule())
+            .background {
+                if highlight { Capsule().fill(peach.opacity(hovering ? 0.31 : 0.22)) }
+            }
+            .clearLensEdge(active: highlight)
+            .glassEffect(highlight ? .identity : glass.interactive(), in: .capsule)
+            .environment(\.colorScheme, .dark)
             .overlay {
-                if !isPaused && (routeTile || highlight) {
-                    let edge = highlight ? peach : Color.white
-                    shape.strokeBorder(LinearGradient(colors: [edge.opacity(highlight ? 0.52 : 0.54),
-                        edge.opacity(0.08), edge.opacity(0.30)],
+                if highlight {
+                    Capsule().strokeBorder(LinearGradient(colors: [peach.opacity(0.52),
+                        peach.opacity(0.08), peach.opacity(0.30)],
                         startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
                         .allowsHitTesting(false)
                 }
             }
+    }
+
+    private func pausedBackground<S: Shape>(_ shape: S) -> some View {
+        ZStack {
+            shape.fill(Color.black.opacity(0.22))
+            ZStack {
+                shape.fill(Color(red: 0.935, green: 0.916, blue: 0.875).opacity(0.92))
+                DiagonalCautionStripes(color: Color.black.opacity(0.032)).clipShape(shape)
+            }
+            .mask(alignment: .leading) {
+                Rectangle().scaleEffect(x: max(0.001, paused), y: 1, anchor: .leading)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func classic(_ configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: routeTile ? (pressed && !reduceMotion ? 17 : 13) : 10, style: .continuous)
+        let theme = ThemePalette.default
+        let isPaused = paused > 0.01
+        let tint = highlight
+            ? theme.terracotta.opacity(0.24)
+            : (isPaused ? Color.clear : (routeTile ? theme.tileGlassTint(hovering: hovering) : Color.black.opacity(hovering ? 0.14 : 0.22)))
+        return configuration.label
+            .contentShape(Rectangle())
+            .background {
+                if opaque && !isPaused { shape.fill(highlight ? theme.restricted : theme.warmInk) }
+                if routeTile && paused > 0 {
+                    pausedBackground(shape)
+                }
+            }
+            .glassEffect(isPaused || opaque ? .identity : .clear.tint(tint).interactive(), in: shape)
             .overlay {
                 if routeTile && isPaused {
                     shape.strokeBorder(Color.black.opacity(0.14 * Double(paused)), lineWidth: 0.65)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                } else {
+                    shape.strokeBorder(.white.opacity(hovering ? 0.20 : (routeTile ? 0.09 : 0.14)), lineWidth: 0.6)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
@@ -147,15 +205,7 @@ public struct ButlerGlassActionStyle: ButtonStyle {
                     .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
-            .scaleEffect(pressed && !reduceMotion ? (routeTile ? 0.987 : 0.975) : 1)
-            .animation(reduceMotion ? nil : LiquidMotion.press, value: pressed)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovering)
-            .onContinuousHover { phase in
-                switch phase {
-                case .active(let point): pointer = point
-                case .ended: pointer = nil
-                }
-            }
     }
 }
 

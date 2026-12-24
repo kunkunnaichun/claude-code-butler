@@ -1,110 +1,6 @@
 import SwiftUI
 import ButlerDesignSystem
 
-/// The glass is a separate backdrop. Dimming the entire button also dims its SF Symbol.
-struct DesktopLens: View {
-    var tint: Color? = nil
-    var amount: Double = 0.35
-    var focus: UnitPoint? = nil
-    var pressed = false
-    var hasBackdrop = false
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    private var light: Color { tint == nil ? .white : Color(red: 1, green: 0.84, blue: 0.64) }
-
-    var body: some View {
-        ZStack {
-            if opaque {
-                Capsule().fill(Color(white: 0.15))
-            } else if !hasBackdrop {
-                Color.clear.glassEffect(.clear, in: .capsule).opacity(amount)
-            }
-            Capsule().fill(.black.opacity(contrast == .increased ? 0.50 : 0.12))
-            if let tint {
-                Capsule().fill(LinearGradient(stops: [
-                    .init(color: tint.opacity(0.55), location: 0),
-                    .init(color: tint.opacity(0.42), location: 0.38),
-                    .init(color: tint.opacity(0.31), location: 0.77),
-                    .init(color: tint.opacity(0.48), location: 1)
-                ], startPoint: .topLeading, endPoint: .bottomTrailing))
-            }
-            // A narrow reflection follows the inner wall. The centre stays clear.
-            Capsule().strokeBorder(
-                LinearGradient(colors: [light.opacity(0.27), .clear, .clear, light.opacity(0.17)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 4.2)
-                .blur(radius: 1.9)
-            Capsule().strokeBorder(
-                LinearGradient(stops: [
-                    .init(color: light.opacity(0.56), location: 0),
-                    .init(color: light.opacity(0.10), location: 0.32),
-                    .init(color: light.opacity(0.04), location: 0.66),
-                    .init(color: light.opacity(0.41), location: 1)
-                ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.85)
-            if tint != nil {
-                Capsule().strokeBorder(LinearGradient(stops: [
-                    .init(color: .white.opacity(0.44), location: 0.12),
-                    .init(color: .clear, location: 0.41),
-                    .init(color: .clear, location: 0.68),
-                    .init(color: light.opacity(0.35), location: 1)
-                ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
-            }
-            if let focus {
-                Capsule().fill(RadialGradient(colors: [light.opacity(pressed ? 0.32 : 0.12), .clear],
-                                               center: focus, startRadius: 0, endRadius: 64))
-                Capsule().strokeBorder(
-                    RadialGradient(colors: [.white.opacity(0.89), .clear], center: focus,
-                                   startRadius: 2, endRadius: 52), lineWidth: 1.4)
-            }
-        }
-        .clipShape(Capsule())
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-struct DesktopRouteStyle: ButtonStyle {
-    let active: Bool
-    let unavailable: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.isEnabled) private var enabled
-    @State private var pointer: CGPoint?
-    private let orange = Color(red: 1, green: 0.43, blue: 0.085)
-
-    func makeBody(configuration: Configuration) -> some View {
-        let inside = enabled && pointer != nil
-        let down = configuration.isPressed
-        configuration.label
-            .shadow(color: unavailable ? .clear : .black.opacity(0.70), radius: 1.4, y: 0.6)
-            .shadow(color: unavailable ? .clear : .black.opacity(0.30), radius: 4, y: 1)
-            .background {
-                if unavailable {
-                    Capsule().fill(ThemePalette.default.cream)
-                        .overlay(DiagonalCautionStripes(color: .black.opacity(0.03)).clipShape(Capsule()))
-                } else {
-                    GeometryReader { geo in
-                        DesktopLens(tint: active ? orange : nil,
-                                    amount: active ? 0.38 : 0.44,
-                                    focus: inside && !reduced ? pointer.map {
-                                        UnitPoint(x: $0.x / max(1, geo.size.width), y: $0.y / max(1, geo.size.height))
-                                    } : nil, pressed: down)
-                    }
-                }
-            }
-            .contentShape(Capsule())
-            .scaleEffect(reduced ? 1 : (down ? 0.976 : 1))
-            .opacity(enabled ? 1 : 0.64)
-            .animation(reduced ? nil : LiquidMotion.press, value: down)
-            .onContinuousHover { phase in
-                guard !reduced else { return }
-                switch phase {
-                case .active(let point): pointer = point
-                case .ended: pointer = nil
-                }
-            }
-    }
-}
-
 // The morphing tab interaction is adapted from LiquidGlassTabBars, MIT.
 // See Resources/ThirdPartyNotices.txt. Button titles and hit targets stay above
 // the native glass container to avoid dimming the symbols on macOS.
@@ -231,6 +127,7 @@ private struct LiquidDeck: View, Animatable {
     let perform: (Tool) -> Void
 
     @State private var pointer: CGPoint?
+    @Environment(\.panelAppearance) private var appearance
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorSchemeContrast) private var contrast
@@ -252,9 +149,9 @@ private struct LiquidDeck: View, Animatable {
             emphasis: [emphasis.first.first, emphasis.first.second, emphasis.second.first, emphasis.second.second],
             pressure: pressure
         )
-        let metal = !opaque && contrast != .increased && LiquidCluster.supported
+        let metal = appearance == .liquid && !opaque && contrast != .increased && LiquidCluster.supported
         ZStack(alignment: .topLeading) {
-            if !opaque {
+            if appearance == .liquid && !opaque {
                 // Nested native glass may lag a frame when two capsules cross.
                 // Let the shared meniscus take over during the actual split.
                 ForEach(roles.indices, id: \.self) { i in
@@ -329,8 +226,14 @@ private struct LiquidDeck: View, Animatable {
             .frame(width: rect.width, height: rect.height)
             .clipShape(Capsule())
             .background {
-                if !metal {
-                    DesktopLens(tint: active == tool ? .orange : nil, hasBackdrop: true)
+                if appearance == .classic {
+                    let tint = ThemePalette.default.tileGlassTint(hovering: active == tool)
+                    Capsule().fill(opaque ? ThemePalette.default.espresso : .clear)
+                        .glassEffect(opaque ? .identity : .clear.tint(tint), in: .capsule)
+                        .overlay(Capsule().strokeBorder(.white.opacity(active == tool ? 0.20 : 0.09), lineWidth: 0.6))
+                        .allowsHitTesting(false)
+                } else if !metal {
+                    LiquidLens(tint: active == tool ? .orange : nil, hasBackdrop: true)
                 }
             }
             .contentShape(Capsule())

@@ -81,10 +81,7 @@ struct DesktopDashboard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let theme = ThemePalette.default
     private let peachTint = Color(red: 1, green: 0.72, blue: 0.49)
-    @Environment(\.colorSchemeContrast) private var contrast
-    private var lowerCardTint: Color {
-        Color(red: 0.24, green: 0.105, blue: 0.055).opacity(contrast == .increased ? 0.66 : 0.38)
-    }
+    @Environment(\.panelAppearance) private var appearance
 
     private func triggerMorphBridge() {
         morphTask?.cancel()
@@ -249,13 +246,11 @@ struct DesktopDashboard: View {
                         .padding(.vertical, 4)
                     }
                 } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 2), spacing: 12) {
+                    RouteGrid {
                         ForEach(viewModel.routes) { route in
                             tile(route, chosen: chosen)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 5)
 
                     if usableCount == 0 {
                         feedbackGlassPill(
@@ -273,7 +268,7 @@ struct DesktopDashboard: View {
                         .background(.black.opacity(0.23), in: RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .butlerCrystalCard(theme, tint: lowerCardTint, useGlassContainer: false)
+            .butlerCrystalCard(theme)
 
             VStack(alignment: .leading, spacing: 10) {
                 desktopCardHeader(installed: installed, needsRepair: needsRepair)
@@ -294,7 +289,9 @@ struct DesktopDashboard: View {
                     )
                 }
             }
-            .butlerCrystalCard(theme, tint: lowerCardTint, useGlassContainer: false)
+            .butlerCrystalCard(theme, tint: theme.trendTint)
+            .opacity(viewModel.showSettings ? 0 : 1)
+            .frame(height: viewModel.showSettings ? 0 : nil, alignment: .top)
             .id("desktop-controls")
         }
         .onChange(of: pendingChoice?.id) { _, _ in revealControls() }
@@ -584,7 +581,7 @@ struct DesktopDashboard: View {
                         .foregroundStyle(gateway == nil ? theme.warmInk : peachTint)
                 }
                 Text(route.name)
-                    .font(FontPalette.sans(size: 15, medium: true))
+                    .font(FontPalette.sans(size: appearance == .liquid ? 15 : 13, medium: true))
                     .foregroundStyle(gateway == nil ? theme.warmInk : theme.primaryText)
                     .lineLimit(1).truncationMode(.middle)
                 if gateway == nil {
@@ -594,11 +591,11 @@ struct DesktopDashboard: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 45)
+            .frame(maxWidth: .infinity, minHeight: appearance.routeHeight)
         }
-        .buttonStyle(DesktopRouteStyle(
-            active: gateway != nil && (staged || (current && pendingChoice?.routeID == nil)),
-            unavailable: gateway == nil
+        .buttonStyle(ButlerGlassActionStyle(
+            routeTile: true, paused: gateway == nil ? 1 : 0,
+            highlight: gateway != nil && (staged || (current && pendingChoice?.routeID == nil))
         ))
         .elasticPull(limit: 10)
         .disabled(viewModel.verifyingRoutes || (gateway != nil && (desktopURL == nil || status == nil)))

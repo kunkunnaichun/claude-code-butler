@@ -14,7 +14,15 @@ allowed = {
     'Contents/Resources/ThirdPartyNotices.txt',
     'Contents/Resources/default-models.json', 'Contents/_CodeSignature/CodeResources',
 }
+seasonal = {f'Contents/Resources/SeasonalIcons/{name}.png' for name in (
+    'Clawd-Christmas', 'Clawd-2027', 'Laba', 'SpringCleaning',
+    'LittleYearNorth', 'LittleYearSouth', 'WanderingEarth3', 'SleepIn', 'BackToWork',
+    'Clawd-Spring', 'GodOfWealth', 'Valentine', 'Lantern',
+)}
+allowed.update(seasonal)
 root = Path(sys.argv[1])
+if root.suffix == '.app' and any(not (root / item).is_file() for item in seasonal):
+    sys.exit('Missing seasonal icon')
 for path in root.rglob('*'):
     name = path.relative_to(root).as_posix()
     if path.is_symlink():

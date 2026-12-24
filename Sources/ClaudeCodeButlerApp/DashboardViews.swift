@@ -7,9 +7,11 @@ struct MainDashboardView: View {
     let viewModel: ButlerViewModel
     let collapse: () -> Void
     let onToggleWide: (Bool) -> Void
-    var onDesktopHeight: (CGFloat?) -> Void = { _ in }
+    var onAppearanceChange: () -> Void = {}
+    var onDashboardHeight: (CGFloat?) -> Void = { _ in }
     @State private var desktopHeight: CGFloat = 0
-    @Environment(\.accessibilityReduceTransparency) private var opaqueDesktop
+    @State private var terminalHeight: CGFloat = 0
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @State private var lowerCardsFusing = false
     @State private var lowerContentVisible = true
@@ -18,16 +20,37 @@ struct MainDashboardView: View {
     @State private var showCloseGlyph = false
     @State private var orbOffsetY: CGFloat = 0
     @State private var orbScale: CGFloat = 1
-    @State private var routesRecoilY: CGFloat = 0
     @State private var routesRecoilScaleY: CGFloat = 1
     @State private var scrollFrame: CGRect = .zero
-    @State private var lowerCardFrame: CGRect = .zero
-    @State private var settingsPanelFrame: CGRect = .zero
+    @State private var settingsPanelHeight: CGFloat = 0
     @State private var transitionTask: Task<Void, Never>?
     @Namespace private var lowerGlassNS
     @Namespace private var settingsDockNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let theme = ThemePalette.default
+    private var appearance: PanelAppearance { viewModel.preferences.panelAppearance }
+
+    private var contentHeight: CGFloat? {
+        // Observe geometry even during initial discovery. The last session refresh
+        // may change only the label, leaving the measured height unchanged.
+        let height = viewModel.desktopSelected ? desktopHeight : terminalHeight
+        guard height > 0, !viewModel.showSettings, !settingsSurfaceVisible,
+              viewModel.activeSafeguards == nil else { return nil }
+        return height
+    }
+
+    private var panelBackdrop: some View {
+        let liquid = appearance == .liquid
+        return LinearGradient(stops: [
+            .init(color: liquid ? Color(red: 0.16, green: 0.10, blue: 0.07).opacity(0.64) : .black.opacity(0.52), location: 0),
+            .init(color: .black.opacity(liquid ? 0.31 : 0.23), location: 0.26),
+            .init(color: .black.opacity(liquid ? 0.24 : 0.23), location: 0.77),
+            .init(color: liquid ? Color(red: 0.15, green: 0.09, blue: 0.055).opacity(0.67) : .black.opacity(0.50), location: 1)
+        ], startPoint: .top, endPoint: .bottom)
+        .background(reduceTransparency ? theme.espresso : .clear)
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .allowsHitTesting(false)
+    }
 
     var body: some View {
         ScrollViewReader { scrollProxy in
@@ -93,10 +116,9 @@ struct MainDashboardView: View {
                                     }
                                 )
                                     .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { desktopHeight = $0 }
-                                    .opacity(viewModel.showSettings ? 0.28 : 1)
-                                    .scaleEffect(viewModel.showSettings ? 0.985 : 1, anchor: .top)
+                                    .id("desktop-routes")
                                     .allowsHitTesting(!viewModel.showSettings)
-                                    .animation(reduceMotion ? nil : .spring(duration: 0.34, bounce: 0.14), value: viewModel.showSettings)
+                                    .accessibilityHidden(viewModel.showSettings)
                                     .transition(.asymmetric(
                                         insertion: .opacity.combined(with: .scale(scale: 0.99, anchor: .top)),
                                         removal: .opacity
@@ -113,21 +135,21 @@ struct MainDashboardView: View {
                                             onToggleWide(true)
                                         }
                                     )
-                                    .offset(y: routesRecoilY)
+                                    .id("terminal-routes")
+                                    .allowsHitTesting(!viewModel.showSettings)
+                                    .accessibilityHidden(viewModel.showSettings)
                                     .scaleEffect(
                                         x: 1 + (1 - routesRecoilScaleY) * 0.28,
                                         y: routesRecoilScaleY,
                                         anchor: .bottom
                                     )
                                     lowerFusedStage
-                                        .id("lower-stage")
                                         .opacity(settingsSurfaceVisible ? 0 : 1)
-                                        .onGeometryChange(for: CGRect.self) { proxy in
-                                            proxy.frame(in: .named("dashboard-stage"))
-                                        } action: { frame in
-                                            lowerCardFrame = frame
-                                        }
+                                        .frame(height: settingsSurfaceVisible ? 0 : nil, alignment: .top)
+                                        .allowsHitTesting(!viewModel.showSettings)
+                                        .accessibilityHidden(viewModel.showSettings)
                                 }
+                                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { terminalHeight = $0 }
                                 .transition(.asymmetric(
                                     insertion: .opacity,
                                     removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .top))
@@ -145,6 +167,7 @@ struct MainDashboardView: View {
                     } action: { frame in
                         scrollFrame = frame
                     }
+                    .padding(.bottom, settingsSurfaceVisible ? settingsPanelHeight + 10 : 0)
 
                     // Reserve bottom bar height so ScrollView stops cleanly above the dock.
                     // Keep `终端 / 桌面` anchored on the leading edge, separate from the right-side
@@ -171,17 +194,7 @@ struct MainDashboardView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background {
-                    if viewModel.desktopSelected && !viewModel.showSettings && viewModel.activeSafeguards == nil {
-                        LinearGradient(stops: [
-                            .init(color: Color(red: 0.16, green: 0.10, blue: 0.07).opacity(0.64), location: 0),
-                            .init(color: .black.opacity(0.31), location: 0.26),
-                            .init(color: .black.opacity(0.24), location: 0.77),
-                            .init(color: Color(red: 0.15, green: 0.09, blue: 0.055).opacity(0.67), location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                        .background(opaqueDesktop ? theme.espresso : .clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-                        .allowsHitTesting(false)
-                    }
+                    if viewModel.activeSafeguards == nil { panelBackdrop }
                 }
 
                 // Shared native Liquid Glass dock: both the fused tinted Settings panel and the
@@ -194,10 +207,8 @@ struct MainDashboardView: View {
                 }
             }
             .coordinateSpace(name: "dashboard-stage")
-            .onChange(of: viewModel.desktopSelected && !viewModel.showSettings && desktopHeight > 0
-                      ? desktopHeight : nil, initial: true) { _, value in
-                onDesktopHeight(value)
-            }
+            .environment(\.panelAppearance, appearance)
+            .onChange(of: appearance) { _, _ in onAppearanceChange() }
             .environment(\.colorScheme, .dark)
             .onChange(of: viewModel.showSettings) { _, open in
                 driveSettingsMorph(opening: open, scrollProxy: scrollProxy)
@@ -215,7 +226,6 @@ struct MainDashboardView: View {
                 showCloseGlyph = false
                 orbOffsetY = 0
                 orbScale = 1
-                routesRecoilY = 0
                 routesRecoilScaleY = 1
                 DispatchQueue.main.async {
                     scrollProxy.scrollTo("safeguards-top", anchor: .top)
@@ -245,6 +255,15 @@ struct MainDashboardView: View {
                 }
             }
         }
+        .task(id: contentHeight) {
+            let height = contentHeight
+            if height != nil && !viewModel.desktopSelected {
+                // Coalesce the route, chart and session updates into one resize.
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            onDashboardHeight(height)
+        }
     }
 
     /// Lower stage where Usage, Models, and Sessions fade text and fuse smoothly into a unified
@@ -255,6 +274,7 @@ struct MainDashboardView: View {
                 UsageDashboardCard(
                     viewModel: viewModel,
                     contentOpacity: lowerContentVisible ? 1 : 0,
+                    fusing: lowerCardsFusing,
                     borderOpacity: lowerContentVisible ? 1 : 0
                 )
                 .glassEffectUnion(id: lowerCardsFusing ? "lower-fusion" : nil, namespace: lowerGlassNS)
@@ -264,6 +284,7 @@ struct MainDashboardView: View {
                     ModelsDashboardCard(
                         viewModel: viewModel,
                         contentOpacity: lowerContentVisible ? 1 : 0,
+                        fusing: lowerCardsFusing,
                         borderOpacity: lowerContentVisible ? 1 : 0
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -272,6 +293,7 @@ struct MainDashboardView: View {
                     SessionsDashboardCard(
                         viewModel: viewModel,
                         contentOpacity: lowerContentVisible ? 1 : 0,
+                        fusing: lowerCardsFusing,
                         borderOpacity: lowerContentVisible ? 1 : 0
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -321,25 +343,16 @@ struct MainDashboardView: View {
                         dismiss: { viewModel.showSettings = false }
                     )
                     .background {
-                        LinearGradient(
-                            colors: [
-                                theme.trendTint.opacity(0.24),
-                                theme.settingsTint.opacity(0.18)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .allowsHitTesting(false)
+                        if appearance == .liquid {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(reduceTransparency ? theme.espresso : theme.liquidCardTint(increasedContrast: false))
+                        }
                     }
-                    .glassEffect(.clear.tint(theme.settingsTint), in: .rect(cornerRadius: 20))
+                    .glassEffect(.clear.tint(appearance == .liquid ? .black.opacity(0.21) : theme.settingsTint),
+                                 in: .rect(cornerRadius: 20))
                     .glassEffectID("settings-panel", in: settingsDockNS)
                     .glassEffectTransition(.matchedGeometry)
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .named("dashboard-stage"))
-                    } action: { frame in
-                        settingsPanelFrame = frame
-                    }
+                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { settingsPanelHeight = $0 }
                     .transition(
                         reduceMotion
                             ? .opacity
@@ -373,7 +386,8 @@ struct MainDashboardView: View {
                     .offset(y: orbOffsetY)
                     .elasticPull()
                     .environment(\.colorScheme, .dark)
-                    .help(showCloseGlyph ? "收起设置并还原面板（Esc）" : "融合面板以显示设置")
+                    .accessibilityLabel(showCloseGlyph ? "收起设置" : "设置")
+                    .help(showCloseGlyph ? "收起设置并还原面板（Esc）" : "设置")
 
                     // Match the trailing power button footprint so it sits calmly outside the glass container.
                     Color.clear
@@ -386,6 +400,9 @@ struct MainDashboardView: View {
 
     private func driveSettingsMorph(opening: Bool, scrollProxy: ScrollViewProxy) {
         transitionTask?.cancel()
+        if opening {
+            scrollProxy.scrollTo(viewModel.desktopSelected ? "desktop-routes" : "terminal-routes", anchor: .top)
+        }
         if reduceMotion {
             lowerContentVisible = !opening
             lowerCardsFusing = opening
@@ -394,7 +411,6 @@ struct MainDashboardView: View {
             showCloseGlyph = opening
             orbOffsetY = 0
             orbScale = 1
-            routesRecoilY = 0
             routesRecoilScaleY = 1
             return
         }
@@ -446,12 +462,6 @@ struct MainDashboardView: View {
 
         transitionTask = Task { @MainActor in
             if opening {
-                if lowerCardFrame.maxY > scrollFrame.maxY + 8 {
-                    withAnimation(.spring(duration: 0.30, bounce: 0.06)) {
-                        scrollProxy.scrollTo("lower-stage", anchor: .bottom)
-                    }
-                }
-
                 // 1. Fade text, charts & card rims out; pull the 3 colored plates together inside GlassEffectContainer.
                 withAnimation(.easeOut(duration: 0.14)) {
                     lowerContentVisible = false
@@ -462,35 +472,24 @@ struct MainDashboardView: View {
                 try? await Task.sleep(for: .milliseconds(120))
                 guard !Task.isCancelled, viewModel.showSettings else { return }
 
-                // 2. Hand off seamlessly into the shared dock GlassEffectContainer while the button rises
-                // into the panel's 10pt fusion zone, nudging Routes upward with a subtle sympathetic recoil.
+                // Hand off to the settings dock while the button rises into the glass.
                 withAnimation(.spring(duration: 0.28, bounce: 0.12)) {
                     settingsSurfaceVisible = true
                     orbOffsetY = -24
                     orbScale = 1.24
                 }
                 withAnimation(.spring(duration: 0.22, bounce: 0.14)) {
-                    routesRecoilY = -12
                     routesRecoilScaleY = 0.986
                 }
                 try? await Task.sleep(for: .milliseconds(195))
                 guard !Task.isCancelled, viewModel.showSettings else { return }
 
-                // 3. Spring the button back down past the 10pt threshold — native GPU liquid meniscus stretches,
-                // tears cleanly apart, and bounces back as a crisp circular × button; settle Routes above the
-                // merged panel with clean breathing room and reveal Settings content.
-                let neededLift: CGFloat
-                if settingsPanelFrame.height > 0 && lowerCardFrame.height > 0 {
-                    neededLift = max(0, min(22, settingsPanelFrame.height - lowerCardFrame.height + 4))
-                } else {
-                    neededLift = 0
-                }
+                // Settle at the top of the scroll area without clipping the Routes toolbar.
                 withAnimation(.spring(duration: 0.56, bounce: 0.44)) {
                     orbOffsetY = 0
                     orbScale = 1.0
                 }
                 withAnimation(.spring(duration: 0.54, bounce: 0.48)) {
-                    routesRecoilY = -neededLift
                     routesRecoilScaleY = 1.0
                 }
                 withAnimation(.spring(duration: 0.24, bounce: 0.26)) {
@@ -523,7 +522,6 @@ struct MainDashboardView: View {
                     orbScale = 1.0
                 }
                 withAnimation(.spring(duration: 0.20, bounce: 0.10)) {
-                    routesRecoilY = 3
                     routesRecoilScaleY = 0.992
                 }
                 withAnimation(.spring(duration: 0.22, bounce: 0.24)) {
@@ -537,7 +535,6 @@ struct MainDashboardView: View {
                     lowerContentVisible = true
                 }
                 withAnimation(.spring(duration: 0.48, bounce: 0.44)) {
-                    routesRecoilY = 0
                     routesRecoilScaleY = 1.0
                 }
             }
@@ -604,8 +601,38 @@ private struct MergedSettingsSurface: View {
                 .elasticPull()
             }
 
-            // Rows sit directly on the single fused colored glass panel (no nested inner box or border).
             VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "circle.lefthalf.filled")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.68))
+                        .frame(width: 16)
+                    Text("视觉效果")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.92))
+                    Spacer()
+                    Picker("视觉效果", selection: Binding(
+                        get: { viewModel.preferences.panelAppearance },
+                        set: { style in
+                            guard style != viewModel.preferences.panelAppearance else { return }
+                            viewModel.preferences.panelAppearance = style
+                            viewModel.savePreferences()
+                        }
+                    )) {
+                        ForEach(PanelAppearance.allCases, id: \.self) { style in
+                            Text(style.title).tag(style)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.regular)
+                    .frame(width: 178)
+                    .tint(ThemePalette.default.terracotta)
+                    .accessibilityHint("同时更改终端和桌面面板的外观")
+                    .help("终端和桌面共用，切换后立即生效")
+                }
+                .padding(.vertical, 6)
+                Divider().overlay(.white.opacity(0.12))
                 infoRow(icon: "textformat", title: "当前字体", value: viewModel.fontProfileSummary)
                 Divider().overlay(.white.opacity(0.12))
                 infoRow(
@@ -673,6 +700,7 @@ private struct MergedSettingsSurface: View {
                     .labelsHidden()
                     .controlSize(.small)
                     .frame(width: 108)
+                    .tint(ThemePalette.default.terracotta)
                 }
                 .padding(.vertical, 6.5)
             }
@@ -729,7 +757,8 @@ private struct MergedSettingsSurface: View {
                 .elasticPull()
             }
         }
-        .padding(15)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: 288, alignment: .topLeading)
         .opacity(contentVisible ? 1 : 0)
         .scaleEffect(contentVisible ? 1 : 0.985, anchor: .center)
@@ -760,6 +789,17 @@ private struct MergedSettingsSurface: View {
     }
 }
 
+struct RouteGrid<Content: View>: View {
+    @Environment(\.panelAppearance) private var appearance
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let column = GridItem(.flexible(minimum: 100), spacing: appearance.columnGap)
+        LazyVGrid(columns: [column, column], spacing: appearance.rowGap, content: content)
+            .padding(appearance.routeInsets)
+    }
+}
+
 struct RoutesToolbar<Model: View, Check: View>: View {
     let viewModel: ButlerViewModel
     @Binding var isImporting: Bool
@@ -782,7 +822,7 @@ struct RoutesToolbar<Model: View, Check: View>: View {
                     if showsTitle {
                         Image(systemName: "asterisk").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.terracotta)
                         Text("Routes").font(FontPalette.serif(size: 14, display: false, medium: true)).foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(viewModel.desktopSelected ? 0.62 : 0), radius: 1.6, y: 0.7)
+                            .shadow(color: .black.opacity(0.62), radius: 1.6, y: 0.7)
                     }
 
                     RouteAddButton(glassNS: routeGlassNS) { isImporting = true }
@@ -923,9 +963,10 @@ private struct RoutesDashboardCard: View {
             if viewModel.routes.isEmpty {
                 if !isImporting {
                     emptyOnboarding
+                        .shadow(color: .black.opacity(0.48), radius: 1.3, y: 0.5)
                 }
             } else {
-                LazyVGrid(columns: [GridItem(.flexible(minimum: 100), spacing: 8), GridItem(.flexible(minimum: 100), spacing: 8)], spacing: 7) {
+                RouteGrid {
                     ForEach(Array(viewModel.routes.enumerated()), id: \.element.id) { idx, route in
                         let shownModel = ModelCatalog.formatDisplayName(viewModel.activeModelOverride ?? route.model)
                         RouteTileButton(
@@ -961,7 +1002,7 @@ private struct RoutesDashboardCard: View {
                 Text(error).font(FontPalette.sans(size: 11.5)).foregroundStyle(theme.terracotta)
             }
         }
-        .butlerCrystalCard(theme, useGlassContainer: false)
+        .butlerCrystalCard(theme)
     }
 
     private var emptyOnboarding: some View {
@@ -1031,6 +1072,7 @@ private struct UsageDashboardCard: View {
     private enum Metric: String { case calls, tokens }
     let viewModel: ButlerViewModel
     let contentOpacity: Double
+    let fusing: Bool
     let borderOpacity: Double
     @State private var metric: Metric = .calls
     @State private var daysShown = 30
@@ -1089,7 +1131,8 @@ private struct UsageDashboardCard: View {
                     .opacity(contentOpacity)
             }
         }
-        .butlerCrystalCard(theme, tint: theme.trendTint, borderOpacity: borderOpacity)
+        .shadow(color: .black.opacity(0.50), radius: 1.3, y: 0.55)
+        .butlerCrystalCard(theme, tint: theme.trendTint, fusing: fusing, borderOpacity: borderOpacity)
     }
 
     private func metricButton(_ target: Metric, title: String, value: String, titleFont: Font, heroFont: Font) -> some View {
@@ -1112,6 +1155,7 @@ private struct UsageDashboardCard: View {
 private struct ModelsDashboardCard: View {
     let viewModel: ButlerViewModel
     let contentOpacity: Double
+    let fusing: Bool
     let borderOpacity: Double
     private let theme = ThemePalette.default
 
@@ -1138,13 +1182,15 @@ private struct ModelsDashboardCard: View {
             }
         }
         .opacity(contentOpacity)
-        .butlerCrystalCard(theme, tint: theme.modelsTint, fillHeight: true, borderOpacity: borderOpacity)
+        .shadow(color: .black.opacity(0.50), radius: 1.3, y: 0.55)
+        .butlerCrystalCard(theme, tint: theme.modelsTint, fillHeight: true, fusing: fusing, borderOpacity: borderOpacity)
     }
 }
 
 private struct SessionsDashboardCard: View {
     let viewModel: ButlerViewModel
     let contentOpacity: Double
+    let fusing: Bool
     let borderOpacity: Double
     @State private var editing: TerminalSessionInfo?
     @State private var labelDraft = ""
@@ -1172,7 +1218,8 @@ private struct SessionsDashboardCard: View {
             }
         }
         .opacity(contentOpacity)
-        .butlerCrystalCard(theme, tint: theme.sessionsTint, fillHeight: true, borderOpacity: borderOpacity)
+        .shadow(color: .black.opacity(0.50), radius: 1.3, y: 0.55)
+        .butlerCrystalCard(theme, tint: theme.sessionsTint, fillHeight: true, fusing: fusing, borderOpacity: borderOpacity)
         .alert("给标签页起个名字", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             TextField("例如：论文、后端、调试", text: $labelDraft)
             Button("保存") {
