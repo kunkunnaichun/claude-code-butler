@@ -495,13 +495,6 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
         finishDragGlass()
         if menuFlight != nil { finishMenuMotion(opening: true) }
         expanded = targetExpanded
-        viewModel.panelExpanded = targetExpanded
-        if !targetExpanded {
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(2))
-                await self?.viewModel.resumeAutomaticUpdate()
-            }
-        }
         if !targetExpanded {
             wideReport = false
             viewModel.activeSafeguards = nil

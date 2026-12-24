@@ -241,6 +241,7 @@ struct MainDashboardView: View {
             )) {
                 if let release = viewModel.availableUpdate {
                     UpdateDetailsSheet(release: release, viewModel: viewModel)
+                        .interactiveDismissDisabled(viewModel.installProgress != nil)
                 }
             }
             .task(id: viewModel.dashboardReady) {
@@ -547,7 +548,7 @@ struct MainDashboardView: View {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.mint)
-                Text("新版 v\(release.version)")
+                Text("已检测到新版本")
                     .font(FontPalette.sans(size: 11.5, medium: true))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.95))
@@ -659,12 +660,12 @@ private struct MergedSettingsSurface: View {
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.68))
                         .frame(width: 16)
-                    Text("自动检查并安装")
+                    Text("自动检查更新")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.92))
                     Spacer()
                     Toggle(
-                        "自动检查并安装",
+                        "自动检查更新",
                         isOn: Binding(
                             get: { viewModel.preferences.autoCheckUpdates },
                             set: { viewModel.preferences.autoCheckUpdates = $0; viewModel.savePreferences() }
@@ -675,7 +676,7 @@ private struct MergedSettingsSurface: View {
                     .controlSize(.small)
                 }
                 .padding(.vertical, 6.5)
-                .help("发现新版时在面板收起后自动安装并重启")
+                .help("仅提示新版本，确认后才下载并安装")
                 Divider().overlay(.white.opacity(0.12))
                 HStack(spacing: 10) {
                     Image(systemName: "rectangle.stack")
@@ -1293,7 +1294,7 @@ private struct UpdateDetailsSheet: View {
                 Text("发现新版本 v\(release.version)")
                     .font(FontPalette.serif(size: 18, display: true, medium: true)).foregroundStyle(ink)
                 Spacer()
-                Button("关闭") { viewModel.showUpdateSheet = false }.buttonStyle(.plain)
+                Button("稍后") { viewModel.showUpdateSheet = false }.buttonStyle(.plain).disabled(viewModel.installProgress != nil)
             }
             Text("当前版本 v\(viewModel.config.shortVersion) · 来源：GitHub Releases")
                 .font(FontPalette.mono(size: 11)).foregroundStyle(ink.opacity(0.58))
@@ -1314,8 +1315,8 @@ private struct UpdateDetailsSheet: View {
                 Button("跳过此版本") { viewModel.skipAvailableUpdate() }
                     .font(FontPalette.sans(size: 12)).foregroundStyle(ink.opacity(0.66)).buttonStyle(.plain)
                 Spacer()
-                Button { Task { await viewModel.installUpdate() } } label: {
-                    Text(viewModel.installProgress ?? "更新并重启")
+                Button { Task { await viewModel.installUpdate(confirmed: release) } } label: {
+                    Text(viewModel.installProgress ?? "下载更新并重启管家")
                         .font(FontPalette.sans(size: 12, medium: true)).foregroundStyle(.white)
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .background(ink, in: Capsule())
