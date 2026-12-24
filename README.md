@@ -8,7 +8,7 @@
 
 适用于 Apple Silicon 和 macOS 26 及以上版本。此项目为独立开发的非官方工具。公开版本可直接下载，无需 GitHub 账户或 GitHub CLI。
 
-## v0.2.1 · 桌面线路与液态玻璃（主分支源码）
+## v0.2.1 · 桌面线路、双外观与节日图标
 
 点面板右下角的设置按钮，在「视觉效果」里选择「液态玻璃」或「经典黑底」。终端和桌面会同时切换，重新打开管家时保留上次的选择。首次使用默认开启液态玻璃。更换外观不会应用待确认的桌面线路。
 
@@ -16,7 +16,9 @@
 
 点面板下方的「…」展开更多操作。鼠标悬停或键盘聚焦时，按钮会显示名称。有可恢复的配置时，选择「恢复原配置」并点「确认恢复」。
 
-本节描述主分支源码。下载链接仍指向最近一次正式发布的安装包。玻璃控件的第三方许可见 [ThirdPartyNotices.txt](Resources/ThirdPartyNotices.txt)。
+菜单栏会按本地日期自动切换 13 款节日图标，覆盖 2026 年圣诞至 2027 年元宵期间的指定日期。其他日期显示常规图标。
+
+玻璃控件的第三方许可见 [ThirdPartyNotices.txt](Resources/ThirdPartyNotices.txt)。
 
 ## v0.2.0 · 终端与桌面双端管理
 
@@ -106,7 +108,7 @@ bash scripts/build.sh # 编译并生成 dist/Claude Code 管家.app
 将同一版本的安装包、同名 `.sha256` 和 `.sig` 放在同一目录。以下示例在可信源码目录执行，需 Swift 工具链。ZIP 的验证方式相同。
 
 ```bash
-archive=~/Downloads/ClaudeCodeButler-0.2.0-arm64.dmg
+archive=~/Downloads/ClaudeCodeButler-0.2.1-arm64.dmg
 (cd "$(dirname "$archive")" && shasum -a 256 -c "$(basename "$archive").sha256") &&
 swift scripts/verify.swift "$archive"
 ```
