@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Artwork/Readme/butler-cover.webp" width="100%" alt="Claude Code 管家 · 在 macOS 菜单栏切换线路、查看用量、启动会话">
+  <img src="Artwork/Readme/glass-cover.webp" width="100%" alt="Claude Code 管家 · 在 macOS 菜单栏切换线路、查看用量、启动会话">
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
 
 | 经典黑底 · 活跃日历 | 纸张 · 用量趋势 |
 | :---: | :---: |
-| <img src="Artwork/Readme/classic-activity.webp" width="430" alt="经典黑底面板的八周活跃日历"> | <img src="Artwork/Readme/paper.webp" width="430" alt="纸张面板的三十天用量柱状图"> |
+| <img src="Artwork/Readme/classic-transparent.webp" width="430" alt="经典黑底面板的八周活跃日历"> | <img src="Artwork/Readme/paper.webp" width="430" alt="纸张面板的三十天用量柱状图"> |
 
 - **查用量**　读取本机 Claude Code 日志。点日历查看近八周活跃情况，悬停查看单日详情。
 - **看费用**　优先使用日志中的费用，缺失时按模型参考价估算。可调整单价和倍率，实际费用以服务商账单为准。
