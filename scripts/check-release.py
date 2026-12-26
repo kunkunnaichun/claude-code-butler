@@ -25,6 +25,10 @@ allowed.update(seasonal)
 root = Path(sys.argv[1])
 if root.suffix == '.app' and any(not (root / item).is_file() for item in seasonal):
     sys.exit('Missing seasonal icon')
+if root.suffix == '.app':
+    classic = Path(__file__).resolve().parents[1] / 'Artwork/Clawd-Icons/Clawd-Classic.icns'
+    if (root / 'Contents/Resources/AppIcon.icns').read_bytes() != classic.read_bytes():
+        sys.exit('The static app icon must be Classic')
 for path in root.rglob('*'):
     name = path.relative_to(root).as_posix()
     if path.is_symlink():

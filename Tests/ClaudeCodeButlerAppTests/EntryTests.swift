@@ -34,6 +34,25 @@ struct EntryTests {
         #expect(events == 3)
     }
 
+    @Test @MainActor func seasonalRefreshRespectsManualChoice() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let model = ButlerViewModel(storagePaths: StoragePaths(homeDirectory: home))
+        let calendar = Calendar(identifier: .gregorian)
+        let christmas = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 25)))
+        let nextDay = try #require(calendar.date(byAdding: .day, value: 1, to: christmas))
+        try model.applyEntry(location: .menu, icon: "auto")
+        model.refreshSeasonalIcon(at: christmas)
+        #expect(model.activeIcon == "Clawd-Christmas")
+        model.refreshSeasonalIcon(at: nextDay)
+        #expect(model.activeIcon == "Clawd-Classic")
+        try model.applyEntry(location: .menu, icon: "Lantern")
+        model.refreshSeasonalIcon(at: christmas)
+        #expect(model.activeIcon == "Lantern")
+        try model.applyEntry(location: .menu, icon: "auto")
+        #expect(model.activeIcon == "Clawd-Christmas")
+    }
+
     @Test func galleryMatchesSchedule() throws {
         let choices = Set(SeasonalIcon.choices.map(\.0))
         #expect(choices.count == 15)

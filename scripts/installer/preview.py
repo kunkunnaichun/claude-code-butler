@@ -13,7 +13,7 @@ image.size = NSSize(width: 256, height: 256)
 try image.tiffRepresentation!.write(to: URL(fileURLWithPath: CommandLine.arguments.last!))
 """,str(tmp/"folder.tif")],check=True)
 preview=Image.open(tmp/"Install@2x.png").convert("RGBA")
-for x,path,title in [(166,"Artwork/Clawd-Christmas.png","Claude Code 管家"),(514,tmp/"folder.tif","应用程序")]:
+for x,path,title in [(166,"Artwork/Clawd-Icons/Clawd-Classic.png","Claude Code 管家"),(514,tmp/"folder.tif","应用程序")]:
     icon=Image.open(path).convert("RGBA").resize((236,236),Image.Resampling.LANCZOS)
     preview.alpha_composite(icon,(x*2-118,223*2-118))
     d=ImageDraw.Draw(preview)

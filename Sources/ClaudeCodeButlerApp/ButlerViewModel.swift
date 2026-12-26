@@ -392,6 +392,15 @@ public final class ButlerViewModel {
     var studioDraft: StudioDraft?
     var workspaceVisible = false
     var panelEdge = PanelEdge.top
+    private(set) var seasonalResource = SeasonalIcon.resource("auto")
+    func refreshSeasonalIcon(at date: Date = .now) {
+        let resource = SeasonalIcon.resource("auto", date: date)
+        if seasonalResource != resource { seasonalResource = resource }
+    }
+    var activeIcon: String {
+        preferences.iconChoice == "auto" ? seasonalResource : preferences.iconChoice
+    }
+
     @ObservationIgnored var entryChanged: (() -> Void)?
     let account = AccountState()
     @ObservationIgnored var openAccount: (() -> Void)?
@@ -882,7 +891,10 @@ public final class ButlerViewModel {
             installProgress = L("正在重启…", "Restarting…")
             updateStatusMessage = installProgress
             try await Task.detached(priority: .userInitiated) { try prepared.install() }.value
-            NSApplication.shared.terminate(nil)
+            // The replacement has confirmed startup and committed the swap.
+            // Only this process may exit here, never a client or another installation.
+            showUpdateSheet = false
+            UpdateHandoff.finishCurrentProcess()
         } catch {
             installProgress = nil
             installError = error.localizedDescription

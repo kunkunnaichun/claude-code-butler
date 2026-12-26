@@ -80,8 +80,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openTheme(pendingThemeURL)
         }
         if CommandLine.arguments.dropFirst().first == "--updated-launch" {
+            let legacy = UpdateHandoff.legacyParent()
             FileHandle.standardOutput.write(Data(("ready:" + vm.config.shortVersion).utf8))
             dup2(STDERR_FILENO, STDOUT_FILENO)
+            legacy?.retireAfterCommit()
         }
 
         // Background GitHub Releases update loop (delayed startup check + configured interval).
@@ -125,14 +127,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func refreshIcon() {
         guard let vm = viewModel else { return }
-        NSApp.applicationIconImage = SeasonalIcon.image(vm.preferences.iconChoice)
+        vm.refreshSeasonalIcon()
+        NSApp.applicationIconImage = SeasonalIcon.image(vm.activeIcon)
     }
 
     private func syncEntry() {
         guard let mode = viewModel?.preferences.entryLocation else { return }
         if mode.menuVisible { statusItem?.isVisible = true }
         let policy: NSApplication.ActivationPolicy = mode.dockVisible || studio != nil ? .regular : .accessory
-        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+        if NSApp.activationPolicy() != policy {
+            NSApp.setActivationPolicy(policy)
+            // AppKit can rebuild the Dock tile after switching activation policy.
+            DispatchQueue.main.async { [weak self] in self?.refreshIcon() }
+        }
         if !mode.menuVisible && NSApp.activationPolicy() == .regular { statusItem?.isVisible = false }
         refreshIcon()
         capsuleController?.reconcileEntry()

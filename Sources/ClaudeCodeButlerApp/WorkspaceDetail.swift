@@ -44,7 +44,7 @@ struct WorkspaceDetail: View {
         VStack(spacing: 0) {
             if navigation.page == .icons {
                 let choice = hoveredIcon ?? preferences.iconChoice
-                IconPreview(id: choice, icon: iconsByID[choice], hovering: hoveredIcon != nil,
+                IconPreview(id: choice, icon: iconsByID[choice == "auto" ? owner.seasonalResource : choice], hovering: hoveredIcon != nil,
                             applied: choice == preferences.iconChoice)
                     .padding(.horizontal, 20).padding(.top, 14)
             }
@@ -78,7 +78,7 @@ struct WorkspaceDetail: View {
                     Group {
                         if navigation.page == .location {
                             LocationPreview(mode: preferences.entryLocation,
-                                            icon: SeasonalIcon.image(preferences.iconChoice),
+                                            icon: SeasonalIcon.image(owner.activeIcon),
                                             style: preferences.panelAppearance)
                         } else {
                             SessionPreview()
@@ -117,7 +117,7 @@ struct WorkspaceDetail: View {
                         save { try owner.applyEntry(location: preferences.entryLocation, icon: id) }
                     } label: {
                         VStack(spacing: 6) {
-                            if let image = iconsByID[id] {
+                            if let image = iconsByID[id == "auto" ? owner.seasonalResource : id] {
                                 Image(nsImage: image).resizable().scaledToFit().frame(width: 64, height: 64)
                             } else {
                                 Image(systemName: "app").font(.largeTitle).frame(width: 64, height: 64)
@@ -138,7 +138,7 @@ struct WorkspaceDetail: View {
             }
             .onAppear {
                 var images: [String: NSImage] = [:]
-                for (id, _) in SeasonalIcon.choices { images[id] = SeasonalIcon.image(id) }
+                for (id, _) in SeasonalIcon.choices where id != "auto" { images[id] = SeasonalIcon.image(id) }
                 iconsByID = images
             }
             .onDisappear { hoveredIcon = nil }
@@ -254,7 +254,7 @@ struct WorkspaceDetail: View {
     @ViewBuilder private var about: some View {
         Section {
             HStack(spacing: 12) {
-                if let icon = SeasonalIcon.image(preferences.iconChoice) {
+                if let icon = SeasonalIcon.image(owner.activeIcon) {
                     Image(nsImage: icon).resizable().scaledToFit().frame(width: 66, height: 66)
                 }
                 VStack(alignment: .leading, spacing: 4) {

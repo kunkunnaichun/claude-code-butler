@@ -121,7 +121,7 @@ struct BalanceAlertRow: View {
                 let limit = BalanceAlert.parse(text).map {
                     BalanceAlert(threshold: $0, unit: amount.unit, scope: amount.scope).label
                 }
-                BalanceNoticePreview(route: route.name, limit: limit, icon: owner.preferences.iconChoice)
+                BalanceNoticePreview(route: route.name, limit: limit, icon: owner.activeIcon)
             }
             if let message = error ?? owner.alertWarning(route.id) {
                 Text(message).font(.caption).foregroundStyle(.secondary)

@@ -3,12 +3,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kunkunnaichun/claude-code-butler/releases/download/v0.2.3/ClaudeCodeButler-0.2.3-arm64.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-v0.2.3-e06d49?style=for-the-badge&amp;logo=apple&amp;logoColor=white&amp;labelColor=292624" alt="下载 macOS 安装包 v0.2.3"></a>
+  <a href="https://github.com/kunkunnaichun/claude-code-butler/releases/download/v0.2.4/ClaudeCodeButler-0.2.4-arm64.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-v0.2.4-e06d49?style=for-the-badge&amp;logo=apple&amp;logoColor=white&amp;labelColor=292624" alt="下载 macOS 安装包 v0.2.4"></a>
 </p>
 
 <p align="center">
   <strong>Apple Silicon · macOS 26+ · 简体中文 / English</strong><br>
-  <a href="https://github.com/kunkunnaichun/claude-code-butler/releases/download/v0.2.3/ClaudeCodeButler-0.2.3-arm64.dmg">直接下载 DMG</a>　·　<a href="#安装">安装</a>　·　<a href="docs/guide.md">使用指南</a>　·　<a href="Themes/README.md">材质工坊</a>　·　<a href="https://github.com/kunkunnaichun/claude-code-butler/releases">版本记录</a>
+  <a href="https://github.com/kunkunnaichun/claude-code-butler/releases/download/v0.2.4/ClaudeCodeButler-0.2.4-arm64.dmg">直接下载 DMG</a>　·　<a href="#安装">安装</a>　·　<a href="docs/guide.md">使用指南</a>　·　<a href="Themes/README.md">材质工坊</a>　·　<a href="https://github.com/kunkunnaichun/claude-code-butler/releases">版本记录</a>
 </p>
 
 # Claude Code 管家
@@ -49,7 +49,7 @@
 
 ## 安装
 
-1. [下载 Claude Code 管家 v0.2.3](https://github.com/kunkunnaichun/claude-code-butler/releases/download/v0.2.3/ClaudeCodeButler-0.2.3-arm64.dmg)。无需登录 GitHub。
+1. [下载 Claude Code 管家 v0.2.4](https://github.com/kunkunnaichun/claude-code-butler/releases/download/v0.2.4/ClaudeCodeButler-0.2.4-arm64.dmg)。无需登录 GitHub。
 2. 打开 DMG，将管家拖进「应用程序」。手动升级前请退出旧版。
 3. 从「应用程序」启动，点菜单栏图标展开面板。要启动终端会话，请先[安装 Claude Code](https://code.claude.com/docs/zh-CN/setup) 并配置可用账户或线路。
 

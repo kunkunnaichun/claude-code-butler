@@ -64,6 +64,6 @@ swift scripts/sign.swift public /secure/path/ed25519.key
 
 ```bash
 python3 Artwork/seasonal.py
-cp Artwork/Clawd-Icons/Clawd-Christmas.icns Artwork/AppIcon.icns
+cp Artwork/Clawd-Icons/Clawd-Classic.icns Artwork/AppIcon.icns
 cp Artwork/Clawd-Icons/Clawd-Christmas.png Artwork/Clawd-Christmas.png
 ```
