@@ -1,18 +1,34 @@
+import ButlerCore
 import SwiftUI
 
 /// Both clients inherit the same material, independent of their selected models.
 public enum PanelAppearance: String, Codable, CaseIterable, Sendable {
-    case liquid, classic
+    case liquid, classic, aqua, platinum, paper, graphite, sequoia
+
+    public var usesMacControls: Bool { self != .liquid && self != .classic }
+
+    public func scheme(system: ColorScheme) -> ColorScheme {
+        switch self {
+        case .sequoia: system
+        case .aqua, .platinum, .paper: .light
+        default: .dark
+        }
+    }
 
     public var title: String {
         switch self {
-        case .liquid: "液态玻璃"
-        case .classic: "经典黑底"
+        case .liquid: L("液态玻璃", "Liquid Glass")
+        case .classic: L("经典黑底", "Classic Black")
+        case .aqua: L("水晶 Aqua", "Aqua")
+        case .platinum: L("白金 Platinum", "Platinum")
+        case .paper: L("纸张 Paper", "Paper")
+        case .graphite: L("石墨 Graphite", "Graphite")
+        case .sequoia: L("红杉 Sequoia", "Sequoia")
         }
     }
 
     // The lighter surface leaves the backdrop detail for the individual lenses.
-    public var materialOpacity: CGFloat { self == .liquid ? 0.30 : 1 }
+    public var materialOpacity: CGFloat { usesMacControls ? 0 : (self == .liquid ? 0.30 : 1) }
     public var routeHeight: CGFloat { self == .liquid ? 45 : 35 }
     public var columnGap: CGFloat { self == .liquid ? 16 : 8 }
     public var rowGap: CGFloat { self == .liquid ? 12 : 7 }
@@ -43,15 +59,28 @@ public struct ThemePalette: Sendable {
     public let kraft = Color(red: 0.890, green: 0.855, blue: 0.800)     // #E3DACC
     public let warmInk = Color(red: 0.078, green: 0.078, blue: 0.075)   // #141413
     public let espresso = Color(red: 0.149, green: 0.149, blue: 0.141)  // #262624
-    public let terracotta = Color(red: 0.851, green: 0.467, blue: 0.341)// #D97757
+    public var terracotta: Color {
+        if let finish { return finish.accent }
+        return switch appearance {
+        case .paper: Color(note: Stationery.sheet.text)
+        case .graphite: Color(red: 0.60, green: 0.94, blue: 0.18)
+        case .platinum: Color(white: 0.22)
+        case .aqua: Color(red: 0.08, green: 0.39, blue: 0.78)
+        case .sequoia: .accentColor
+        default: Color(red: 0.851, green: 0.467, blue: 0.341)
+        }
+    }
 
     public let stone = Color(red: 0.420, green: 0.412, blue: 0.388)
     public let restricted = Color(red: 0.639, green: 0.290, blue: 0.208)
 
-    public var primaryText: Color { parchment }
-    public var secondaryText: Color { parchment.opacity(0.84) }
-    public var tertiaryText: Color { parchment.opacity(0.62) }
-    public var subtleRule: Color { .white.opacity(0.14) }
+    public var primaryText: Color {
+        if appearance == .paper { return Color(note: Stationery.sheet.text) }
+        return macControls ? .primary : parchment
+    }
+    public var secondaryText: Color { macControls ? .primary.opacity(0.78) : parchment.opacity(0.84) }
+    public var tertiaryText: Color { macControls ? .primary.opacity(0.68) : parchment.opacity(0.62) }
+    public var subtleRule: Color { macControls ? .primary.opacity(0.15) : .white.opacity(0.14) }
 
     public var cardTint: Color {
         Color(red: 0.36, green: 0.17, blue: 0.12).opacity(0.56)
@@ -82,5 +111,11 @@ public struct ThemePalette: Sendable {
         Color.black.opacity(hovering ? 0.14 : 0.24)
     }
 
-    public init() {}
+    public let appearance: PanelAppearance
+    public var macControls: Bool { appearance.usesMacControls }
+    public let finish: MaterialFinish?
+    public init(appearance: PanelAppearance = .liquid, finish: MaterialFinish? = nil) {
+        self.appearance = appearance
+        self.finish = finish
+    }
 }

@@ -133,5 +133,35 @@ struct RouteProberTests {
         let cached = await onlineProber.verifyRoutes([route], cacheStore: cache, now: t0.addingTimeInterval(60))
         #expect(cached.routes.count == 1)
         #expect(onlineClient.requests.count == requestsAfterFresh)
+        #expect((fresh.routes.first?.check?.milliseconds ?? 0) > 0)
+        #expect(cached.routes.first?.check?.milliseconds == fresh.routes.first?.check?.milliseconds)
+        let failed = await offlineProber.verifyRoutes([route], cacheStore: cache, force: true, now: t0.addingTimeInterval(90))
+        #expect(failed.isOffline)
+        #expect(failed.routes.first?.check?.milliseconds == nil)
+        #expect(failed.routes.first?.check?.reason == "网络未连接")
+        #expect(failed.routes.first?.supportedModels == fresh.routes.first?.supportedModels)
+    }
+
+    @Test func connectionFailures() async {
+        for (code, expected) in [(URLError.Code.timedOut, "连接超时"), (.cannotFindHost, "域名解析失败"),
+                                 (.cannotConnectToHost, "无法连接服务器"), (.serverCertificateUntrusted, "TLS 安全连接失败")] {
+            let mock = MockHTTPClient { _ in throw URLError(code) }
+            let outcome = await RouteProber(httpClient: mock).probePassive(makeRoute())
+            #expect(outcome.health.check?.reason == expected)
+            #expect(outcome.health.check?.milliseconds == nil)
+            #expect(mock.requests.count == 1)
+            #expect(mock.requests.first?.httpMethod == "GET")
+        }
+    }
+
+    @Test func rejectedRouteTiming() async throws {
+        let mock = MockHTTPClient { _ in HTTPResponseData(statusCode: 429, body: Data()) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let report = await RouteProber(httpClient: mock).verifyRoutes([makeRoute()], cacheStore: HealthCacheStore(fileURL: root.appendingPathComponent("cache.json")))
+        let removed = try #require(report.removed.first)
+        #expect(removed.reason == "限流繁忙(429)")
+        #expect((removed.check?.milliseconds ?? 0) > 0)
+        #expect(!report.isOffline)
     }
 }

@@ -174,7 +174,7 @@ public struct ModelCatalog: Codable, Sendable, Equatable {
             "sonnet": "Sonnet",
             "fable": "Fable",
             "haiku": "Haiku",
-            "custom": "其他"
+            "custom": L("其他", "Other")
         ]
 
         let bareAliases: Set<String> = ["opus", "sonnet", "fable", "haiku", "default", "auto"]

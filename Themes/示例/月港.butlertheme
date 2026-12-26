@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "月港",
+  "author": "Butler",
+  "base": "liquid",
+  "tint": "#173652",
+  "accent": "#8FD6F8",
+  "strength": 58,
+  "radius": 18,
+  "border": 24,
+  "texture": "plain"
+}

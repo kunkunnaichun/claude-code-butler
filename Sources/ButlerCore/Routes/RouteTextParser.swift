@@ -132,7 +132,7 @@ public enum RouteTextParser {
                     keysCount: 0,
                     keysMasked: [],
                     stage: .empty,
-                    summary: "输入为空，请粘贴链接与 API Key"
+                    summary: L("输入为空，请粘贴链接与 API Key", "Paste a URL and API key.")
                 )
             )
         }
@@ -222,13 +222,13 @@ public enum RouteTextParser {
             let summary: String
             if !diagURLs.isEmpty && diagKeys.isEmpty {
                 stage = .missingKey
-                summary = "仅识别到接口地址（\(diagURLs[0])），未检测到 API Key，请补充密钥"
+                summary = L("仅识别到接口地址（\(diagURLs[0])），未检测到 API Key，请补充密钥", "Found \(diagURLs[0]). Add an API key.")
             } else if !diagKeys.isEmpty && diagURLs.isEmpty {
                 stage = .missingURL
-                summary = "仅识别到 \(diagKeys.count) 把密钥（\(diagKeys[0])），未检测到接口地址或域名"
+                summary = L("仅识别到 \(diagKeys.count) 把密钥（\(diagKeys[0])），未检测到接口地址或域名", "Found \(diagKeys.count) key(s) (\(diagKeys[0])). Add an endpoint or domain.")
             } else {
                 stage = .empty
-                summary = "未识别出链接或密钥：请粘贴接口地址（如 api.example.com）与 API Key"
+                summary = L("未识别出链接或密钥：请粘贴接口地址（如 api.example.com）与 API Key", "Paste an endpoint such as api.example.com and an API key.")
             }
             return RouteParseResult(
                 drafts: [],
@@ -249,7 +249,7 @@ public enum RouteTextParser {
                 keysCount: drafts.count,
                 keysMasked: diagKeys,
                 stage: .parsed,
-                summary: "已识别 \(drafts.count) 条配置"
+                summary: L("已识别 \(drafts.count) 条配置", "Routes found: \(drafts.count)")
             )
         )
     }
@@ -326,14 +326,14 @@ public enum RouteTextParser {
         let summary: String
         if claudeOK > 0 {
             stage = .ok
-            summary = "探测成功：识别 \(candidates.count) 条，\(claudeOK) 条支持 Claude 模型"
+            summary = L("探测成功：识别 \(candidates.count) 条，\(claudeOK) 条支持 Claude 模型", "Routes checked: \(candidates.count). With Claude support: \(claudeOK).")
         } else if anyOK > 0 {
             stage = .nonClaude
-            summary = "接口连通（\(anyOK)/\(candidates.count)），返回非 Claude 模型列表"
+            summary = L("接口连通（\(anyOK)/\(candidates.count)），返回非 Claude 模型列表", "Connected (\(anyOK)/\(candidates.count)), but no Claude models found.")
         } else {
             stage = .probeFailed
-            let firstReason = candidates.first?.reason ?? "不可达"
-            summary = "已识别 \(candidates.count) 条配置，但 /v1/models 探测失败（\(firstReason)）"
+            let firstReason = candidates.first?.reason ?? L("不可达", "Unreachable")
+            summary = L("已识别 \(candidates.count) 条配置，但 /v1/models 探测失败（\(firstReason)）", "Found \(candidates.count) routes. /v1/models failed (\(routeMessage(firstReason))).")
         }
 
         return RouteParseProbeResult(

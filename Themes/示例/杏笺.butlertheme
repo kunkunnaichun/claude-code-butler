@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "杏笺",
+  "author": "Butler",
+  "base": "paper",
+  "tint": "#F2D6AE",
+  "accent": "#984126",
+  "strength": 42,
+  "radius": 8,
+  "border": 15,
+  "texture": "linen"
+}

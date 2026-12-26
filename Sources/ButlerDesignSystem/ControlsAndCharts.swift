@@ -1,7 +1,9 @@
+import ButlerCore
 import Charts
 import SwiftUI
 
 public struct ElasticPullModifier: ViewModifier {
+    @Environment(\.panelAppearance) private var appearance
     public let limit: CGFloat
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -13,10 +15,18 @@ public struct ElasticPullModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
+        if appearance.usesMacControls {
+            content
+        } else {
+            elastic(content)
+        }
+    }
+
+    private func elastic(_ content: Content) -> some View {
         let dx = pull.width, dy = pull.height
         let stretch = (abs(dx) - abs(dy)) / limit
         let tension: CGFloat = limit >= 10 ? 0.044 : 0.026
-        content
+        return content
             .liquidLift(limit >= 10 ? 0.018 : 0.045)
             .scaleEffect(x: 1 + stretch * tension, y: 1 - stretch * tension)
             .offset(x: dx, y: dy)
@@ -83,7 +93,17 @@ public struct ButlerGlassActionStyle: ButtonStyle {
         let down = configuration.isPressed && !reduceMotion
         let liquidRoute = appearance == .liquid && routeTile
         Group {
-            if appearance == .classic {
+            if appearance.usesMacControls {
+                configuration.label
+                    .background {
+                        if paused > 0.01 {
+                            pausedBackground(RoundedRectangle(cornerRadius: 7))
+                        } else {
+                            MacControlFace(selected: highlight, pressed: configuration.isPressed)
+                        }
+                    }
+                    .contentShape(Rectangle())
+            } else if appearance == .classic {
                 classic(configuration)
             } else if routeTile {
                 routeLens(configuration)
@@ -293,7 +313,7 @@ public struct KraftToggle: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(isOn ? "已开启" : "已关闭")
+        .accessibilityValue(isOn ? L("已开启", "On") : L("已关闭", "Off"))
     }
 }
 
@@ -432,7 +452,7 @@ public struct DailyUsageChart: View {
             ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
                 if let value = day.value {
                     BarMark(
-                        x: .value("日期", Double(index)),
+                        x: .value(L("日期", "Date"), Double(index)),
                         y: .value(title, value),
                         width: .fixed(days.count <= 7 ? 26 : 9)
                     )
@@ -443,7 +463,7 @@ public struct DailyUsageChart: View {
                 }
             }
             if let selectedDay {
-                RuleMark(x: .value("所选日期", Double(selectedDay)))
+                RuleMark(x: .value(L("所选日期", "Selected date"), Double(selectedDay)))
                     .foregroundStyle(visualStyle?.ruleColor ?? .white.opacity(0.48))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     .accessibilityHidden(true)
@@ -480,7 +500,7 @@ public struct DailyUsageChart: View {
 
     private func dateLabel(_ date: Date, compact: Bool = false) -> String {
         var style = Date.FormatStyle.dateTime.month(compact ? .twoDigits : .defaultDigits).day()
-            .locale(Locale(identifier: compact ? "en_US" : "zh_CN"))
+            .locale(Locale(identifier: compact || AppLanguage.shared.english ? "en_US" : "zh_CN"))
         style.timeZone = timeZone
         return date.formatted(style)
     }

@@ -194,8 +194,18 @@ public struct RouteProber: Sendable {
                 }
             }
             return ModelCatalogFetchResult(ok: false, reason: "无可用渠道(模型列表为空)", networkSeen: true, models: [])
-        } catch let error as URLError where error.code == .timedOut {
-            return ModelCatalogFetchResult(ok: false, reason: "连接超时", networkSeen: false, models: [])
+        } catch let error as URLError {
+            let reason: String
+            switch error.code {
+            case .timedOut: reason = "连接超时"
+            case .notConnectedToInternet: reason = "网络未连接"
+            case .cannotFindHost, .dnsLookupFailed: reason = "域名解析失败"
+            case .cannotConnectToHost: reason = "无法连接服务器"
+            case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+                 .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid: reason = "TLS 安全连接失败"
+            default: reason = "连接失败"
+            }
+            return ModelCatalogFetchResult(ok: false, reason: reason, networkSeen: false, models: [])
         } catch {
             return ModelCatalogFetchResult(ok: false, reason: "连接失败", networkSeen: false, models: [])
         }
@@ -207,21 +217,24 @@ public struct RouteProber: Sendable {
         let apiKey = route.credentials.apiKey
         let authToken = route.credentials.authToken
 
+        let start = ContinuousClock.now
         let catalog = await fetchModelsCatalog(baseURL: base, apiKey: apiKey, authToken: authToken)
+        let elapsed = start.duration(to: .now).components
+        let ms = Int(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000)
+        var health = passiveHealth(route, previous: previous, catalog: catalog)
+        health.check = RouteCheck(date: .now, milliseconds: catalog.networkSeen ? max(1, ms) : nil, reason: catalog.reason)
+        return RouteProbeOutcome(health: health, networkSeen: catalog.networkSeen)
+    }
+
+    private func passiveHealth(_ route: ResolvedRoute, previous: RouteHealth?, catalog: ModelCatalogFetchResult) -> RouteHealth {
         guard catalog.ok else {
-            return RouteProbeOutcome(
-                health: RouteHealth(name: route.entry.name, host: route.entry.host, ok: false, reason: catalog.reason, supports1M: false),
-                networkSeen: catalog.networkSeen
-            )
+            return RouteHealth(name: route.entry.name, host: route.entry.host, ok: false, reason: catalog.reason, supports1M: false)
         }
 
         if let previous, !previous.ok {
             let stickyTags = ["欠费", "订阅", "令牌", "余额", "下线"]
             if stickyTags.contains(where: { previous.reason.contains($0) }) {
-                return RouteProbeOutcome(
-                    health: RouteHealth(name: route.entry.name, host: route.entry.host, ok: false, reason: previous.reason, supports1M: false),
-                    networkSeen: true
-                )
+                return RouteHealth(name: route.entry.name, host: route.entry.host, ok: false, reason: previous.reason, supports1M: false)
             }
         }
 
@@ -246,36 +259,12 @@ public struct RouteProber: Sendable {
             }
         }
 
-        let supports1M = previous?.supports1M ?? true
-        let reason1M = previous?.reason1M ?? ""
-        if !supported.isEmpty {
-            return RouteProbeOutcome(
-                health: RouteHealth(
-                    name: route.entry.name,
-                    host: route.entry.host,
-                    ok: true,
-                    reason: "可用",
-                    supportedModels: supported,
-                    modelErrors: modelErrors,
-                    supports1M: supports1M,
-                    reason1M: reason1M
-                ),
-                networkSeen: catalog.networkSeen
-            )
-        }
-
-        return RouteProbeOutcome(
-            health: RouteHealth(
-                name: route.entry.name,
-                host: route.entry.host,
-                ok: false,
-                reason: "无匹配可用模型",
-                supportedModels: [],
-                modelErrors: modelErrors,
-                supports1M: false,
-                reason1M: reason1M
-            ),
-            networkSeen: catalog.networkSeen
+        return RouteHealth(
+            name: route.entry.name, host: route.entry.host, ok: !supported.isEmpty,
+            reason: supported.isEmpty ? "无匹配可用模型" : "可用",
+            supportedModels: supported, modelErrors: modelErrors,
+            supports1M: !supported.isEmpty && (previous?.supports1M ?? true),
+            reason1M: previous?.reason1M ?? ""
         )
     }
 
@@ -546,9 +535,16 @@ public struct RouteProber: Sendable {
 
         if !anyNetwork && !routes.isEmpty {
             if let existingCache, routes.allSatisfy({ prevResults[$0.id] != nil }) {
-                return buildReport(routes: routes, results: prevResults, checkedAt: existingCache.checkedAt, isOffline: false)
+                // Preserve launch eligibility, but never present stale latency as the latest attempt.
+                var fallback = prevResults
+                for (id, result) in results { fallback[id]?.check = result.check }
+                return buildReport(routes: routes, results: fallback, checkedAt: existingCache.checkedAt, isOffline: true)
             }
-            let fallback = routes.map { $0.entry }
+            let fallback = routes.map { route in
+                var entry = route.entry
+                entry.check = results[route.id]?.check
+                return entry
+            }
             return VerificationReport(routes: fallback, removed: [], total: routes.count, checkedAt: now, isOffline: true)
         }
 
@@ -573,7 +569,8 @@ public struct RouteProber: Sendable {
                         id: route.id,
                         name: route.entry.name,
                         host: route.entry.host,
-                        reason: results[route.id]?.reason ?? "不可用"
+                        reason: results[route.id]?.reason ?? "不可用",
+                        check: results[route.id]?.check
                     )
                 )
             }

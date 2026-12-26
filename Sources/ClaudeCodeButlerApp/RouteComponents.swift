@@ -4,6 +4,8 @@ import ButlerDesignSystem
 import SwiftUI
 
 struct ImportTextView: NSViewRepresentable {
+    @Environment(\.panelPalette) private var theme
+    @Environment(\.previewDesktopHome) private var previewHome
     @Binding var text: String
     var singleLineBar: Bool = false
     var onSubmit: () -> Void
@@ -57,8 +59,8 @@ struct ImportTextView: NSViewRepresentable {
         tv.drawsBackground = false
         tv.backgroundColor = .clear
         tv.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
-        tv.textColor = NSColor.white.withAlphaComponent(0.95)
-        tv.insertionPointColor = .white
+        tv.textColor = theme.macControls ? NSColor(theme.primaryText) : NSColor.white.withAlphaComponent(0.95)
+        tv.insertionPointColor = theme.macControls ? NSColor(theme.primaryText) : .white
         tv.textContainerInset = NSSize(width: 2, height: singleLineBar ? 0 : 7)
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
@@ -66,6 +68,7 @@ struct ImportTextView: NSViewRepresentable {
         tv.textContainer?.widthTracksTextView = true
         tv.string = text
         scroll.documentView = tv
+        guard previewHome == nil else { return scroll }
 
         DispatchQueue.main.async { [weak tv] in
             guard let tv, let window = tv.window else { return }
@@ -81,6 +84,8 @@ struct ImportTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let tv = scroll.documentView as? NSTextView else { return }
+        tv.textColor = theme.macControls ? NSColor(theme.primaryText) : NSColor.white.withAlphaComponent(0.95)
+        tv.insertionPointColor = theme.macControls ? NSColor(theme.primaryText) : .white
         if scroll.hasVerticalScroller != !singleLineBar {
             scroll.hasVerticalScroller = !singleLineBar
             tv.textContainerInset = NSSize(width: 2, height: singleLineBar ? 0 : 7)
@@ -133,7 +138,7 @@ struct RouteAddButton: View {
             }
         }
         .elasticPull(limit: 14)
-        .help("液态变形导入：粘贴链接与 Key，自动识别并探测可用模型（密钥安全存入 Keychain）")
+        .help(L("液态变形导入：粘贴链接与 Key，自动识别并探测可用模型（密钥安全存入 Keychain）", "Paste a URL and key to check models. Keys are saved in Keychain."))
     }
 }
 
@@ -162,27 +167,27 @@ struct RouteImportGlassBar: View {
     @State private var banner: StatusBanner?
     @State private var importedIDs: Set<String> = []
 
-    private let theme = ThemePalette.default
+    @Environment(\.panelPalette) private var theme
     private let mint = Color(red: 0.36, green: 0.86, blue: 0.62)
     private let amber = Color(red: 1.0, green: 0.82, blue: 0.28)
     private let coral = Color(red: 1.0, green: 0.45, blue: 0.40)
 
     private var localPrecheck: (dotColor: Color, text: String) {
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return (Color.white.opacity(0.32), "支持：网址 / 裸域名 + Key、export、JSON、curl") }
+        guard !trimmed.isEmpty else { return (theme.macControls ? theme.tertiaryText : Color.white.opacity(0.32), L("支持：网址 / 裸域名 + Key、export、JSON、curl", "URL or domain + key, export, JSON or curl")) }
         let draft = RouteTextParser.parseText(trimmed)
-        if !draft.drafts.isEmpty { return (mint, "可探测") }
+        if !draft.drafts.isEmpty { return (mint, L("可探测", "Ready")) }
         switch draft.diagnostics.stage {
-        case .missingKey: return (amber, "缺少 API Key")
-        case .missingURL: return (amber, "缺少地址")
-        default: return (coral, "未识别")
+        case .missingKey: return (amber, L("缺少 API Key", "API key required"))
+        case .missingURL: return (amber, L("缺少地址", "URL required"))
+        default: return (coral, L("未识别", "Unknown"))
         }
     }
 
     var body: some View {
         let hasText = !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let check = localPrecheck
-        let apart = separated || reduceMotion
+        let apart = separated || reduceMotion || theme.macControls
 
         VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: expanded ? .top : .center, spacing: apart ? 12 : 0) {
@@ -197,11 +202,11 @@ struct RouteImportGlassBar: View {
                     .buttonStyle(.plain)
                     .elasticPull()
                     .disabled(scanning || importingID != nil)
-                    .help("读取剪贴板并自动探测")
+                    .help(L("读取剪贴板并自动探测", "Read clipboard and check models"))
 
                     ZStack(alignment: expanded ? .topLeading : .leading) {
                         if rawText.isEmpty {
-                            Text(verbatim: expanded ? "粘贴多行配置，⌘↩ 探测" : "⌘V 粘贴接口地址和 API Key")
+                            Text(verbatim: expanded ? L("粘贴多行配置，⌘↩ 探测", "Paste multiple lines, then press ⌘↩") : L("⌘V 粘贴接口地址和 API Key", "⌘V Paste URL and API key"))
                                 .font(FontPalette.sans(size: 12))
                                 .foregroundStyle(theme.primaryText.opacity(0.80))
                                 .lineLimit(1)
@@ -232,7 +237,7 @@ struct RouteImportGlassBar: View {
                         }
                         .buttonStyle(.plain)
                         .elasticPull()
-                        .help("清空")
+                        .help(L("清空", "Clear"))
                     }
 
                     Button {
@@ -245,12 +250,12 @@ struct RouteImportGlassBar: View {
                     }
                     .buttonStyle(.plain)
                     .elasticPull()
-                    .help(expanded ? "收回输入区" : "展开多行输入区")
+                    .help(expanded ? L("收回输入区", "Collapse input") : L("展开多行输入区", "Expand input"))
                 }
                 .padding(.leading, 9)
                 .padding(.trailing, 6)
                 .frame(height: expanded ? 142 : (apart ? 34 : 46))
-                .glassEffect(.clear.interactive(), in: .rect(cornerRadius: apart || expanded ? 17 : 23))
+                .panelSurface(.clear.interactive(), in: .rect(cornerRadius: apart || expanded ? 17 : 23))
                 .frame(height: expanded ? 142 : 36)
                 .glassEffectID("import-pod", in: glassNS)
                 .glassEffectTransition(.matchedGeometry)
@@ -258,7 +263,7 @@ struct RouteImportGlassBar: View {
                 if hasText {
                     Button(action: scanText) {
                         HStack(spacing: 5) {
-                            Text(scanning ? "探测中" : "探测").font(FontPalette.sans(size: 12, medium: true))
+                            Text(scanning ? L("探测中", "Testing") : L("探测", "Test")).font(FontPalette.sans(size: 12, medium: true))
                             if scanning { ProgressView().controlSize(.mini) }
                             else { Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold)) }
                         }
@@ -268,7 +273,7 @@ struct RouteImportGlassBar: View {
                         .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.clear.tint(theme.terracotta.opacity(0.32)).interactive(), in: .capsule)
+                    .panelSurface(.clear.tint(theme.terracotta.opacity(0.32)).interactive(), in: .capsule, control: true)
                     .keyboardShortcut(.return, modifiers: .command)
                     .glassEffectID("import-scan", in: glassNS)
                     .glassEffectTransition(.matchedGeometry)
@@ -284,12 +289,12 @@ struct RouteImportGlassBar: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.clear.interactive(), in: .circle)
+                .panelSurface(.clear.interactive(), in: .circle, control: true)
                 .glassEffectID("import-close", in: glassNS)
                 .glassEffectTransition(.matchedGeometry)
                 .scaleEffect(apart ? 1 : 1.30)
                 .elasticPull()
-                .help("收起导入栏")
+                .help(L("收起导入栏", "Close import"))
             }
             .padding(.trailing, apart || expanded ? 0 : 21)
             .frame(height: expanded ? 142 : 36)
@@ -305,14 +310,14 @@ struct RouteImportGlassBar: View {
                     Spacer(minLength: 4)
                     if !importedIDs.isEmpty && importingID == nil {
                         Button(action: dismiss) {
-                            Text("完成").font(FontPalette.sans(size: 10.5, medium: true)).foregroundStyle(theme.primaryText)
+                            Text(L("完成", "Done")).font(FontPalette.sans(size: 10.5, medium: true)).foregroundStyle(theme.primaryText)
                                 .padding(.horizontal, 9).padding(.vertical, 3)
                         }
-                        .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull()
+                        .modifier(RouteToolbarButton()).elasticPull()
                     }
                 }
                 .padding(.horizontal, 11).padding(.vertical, 6)
-                .glassEffect(.clear, in: .rect(cornerRadius: 15))
+                .panelSurface(.clear, in: .rect(cornerRadius: 15))
                 .glassEffectID("probe-status", in: glassNS)
                 .glassEffectTransition(.matchedGeometry)
                 .elasticPull(limit: 8)
@@ -325,13 +330,13 @@ struct RouteImportGlassBar: View {
                 let pendingCount = candidates.filter { $0.candidate.ok && !importedIDs.contains($0.id) }.count
                 if pendingCount > 1 {
                     HStack {
-                        Text("共识别 \(candidates.count) 条路线").font(FontPalette.sans(size: 11, medium: true)).foregroundStyle(theme.primaryText)
+                        Text(L("共识别 \(candidates.count) 条路线", "Routes found: \(candidates.count)")).font(FontPalette.sans(size: 11, medium: true)).foregroundStyle(theme.primaryText)
                         Spacer()
                         Button(action: importAllAvailable) {
-                            Text("全部加入可用 (\(pendingCount))").font(FontPalette.sans(size: 10.5, medium: true)).foregroundStyle(theme.primaryText)
+                            Text(L("全部加入可用 (\(pendingCount))", "Add ready (\(pendingCount))")).font(FontPalette.sans(size: 10.5, medium: true)).foregroundStyle(theme.primaryText)
                                 .padding(.horizontal, 10).padding(.vertical, 4)
                         }
-                        .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull().disabled(importingID != nil)
+                        .modifier(RouteToolbarButton()).elasticPull().disabled(importingID != nil)
                     }
                 }
                 if candidates.count <= 2 {
@@ -343,7 +348,6 @@ struct RouteImportGlassBar: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .environment(\.colorScheme, .dark)
         .animation(reduceMotion ? nil : .spring(duration: 0.39, bounce: 0.16), value: banner != nil)
         .task(id: banner != nil) {
             guard banner != nil else { statusDetached = false; return }
@@ -364,13 +368,13 @@ struct RouteImportGlassBar: View {
         let cardShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                TextField("路线名称", text: itemBinding.name)
+                TextField(L("路线名称", "Route name"), text: itemBinding.name)
                     .textFieldStyle(.plain)
                     .font(FontPalette.sans(size: 12.5, medium: true))
                     .foregroundStyle(theme.primaryText)
                 Spacer(minLength: 4)
                 Circle().fill(cand.ok && cand.isClaudeReady ? mint : (cand.ok ? amber : coral)).frame(width: 6, height: 6)
-                Text(cand.ok ? (cand.isClaudeReady ? "可用 · \(cand.claudeModels.count) Claude" : "非 Claude 接口") : cand.reason)
+                Text(cand.ok ? (cand.isClaudeReady ? L("可用 · \(cand.claudeModels.count) Claude", "Ready · \(cand.claudeModels.count) Claude") : L("非 Claude 接口", "No Claude models")) : routeMessage(cand.reason))
                     .font(FontPalette.mono(size: 10, medium: true))
                     .foregroundStyle(theme.primaryText)
                     .lineLimit(2)
@@ -381,41 +385,41 @@ struct RouteImportGlassBar: View {
                 .lineLimit(1).truncationMode(.middle)
             if !cand.models.isEmpty {
                 let preview = (cand.claudeModels.isEmpty ? cand.models : cand.claudeModels).prefix(5).map { ModelCatalog.formatDisplayName($0) }
-                Text("探测到：" + preview.joined(separator: " · ") + (cand.models.count > 5 ? " 等 \(cand.models.count) 个" : ""))
+                Text(L("探测到：", "Found: ") + preview.joined(separator: " · ") + (cand.models.count > 5 ? L(" 等 \(cand.models.count) 个", " (\(cand.models.count) total)") : ""))
                     .font(FontPalette.sans(size: 10.5)).foregroundStyle(theme.primaryText).lineLimit(2)
             }
             HStack {
                 if !cand.ok {
-                    Text("探测未通过，仍可先写入").font(FontPalette.sans(size: 10.5)).foregroundStyle(theme.secondaryText)
+                    Text(L("探测未通过，仍可先写入", "Test failed. You can still save.")).font(FontPalette.sans(size: 10.5)).foregroundStyle(theme.secondaryText)
                 } else if !cand.isClaudeReady {
-                    Text("返回非 Claude 模型列表").font(FontPalette.sans(size: 10.5)).foregroundStyle(theme.secondaryText)
+                    Text(L("返回非 Claude 模型列表", "No Claude models returned")).font(FontPalette.sans(size: 10.5)).foregroundStyle(theme.secondaryText)
                 }
                 Spacer()
                 if isImported {
                     Button(action: dismiss) {
-                        Text("已加入 Routes ✓").font(FontPalette.sans(size: 11, medium: true)).foregroundStyle(theme.primaryText)
+                        Text(L("已加入 Routes ✓", "Added ✓")).font(FontPalette.sans(size: 11, medium: true)).foregroundStyle(theme.primaryText)
                             .padding(.horizontal, 10).padding(.vertical, 4)
                     }
-                    .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull()
+                    .modifier(RouteToolbarButton()).elasticPull()
                 } else {
                     Button { Task { await importItem(item) } } label: {
-                        Text(importingID == cand.id ? "写入中…" : (cand.alreadyExists ? "更新配置" : "加入 Routes"))
+                        Text(importingID == cand.id ? L("写入中…", "Saving…") : (cand.alreadyExists ? L("更新配置", "Update") : L("加入 Routes", "Add route")))
                             .font(FontPalette.sans(size: 11, medium: true)).foregroundStyle(theme.primaryText)
                             .padding(.horizontal, 11).padding(.vertical, 4.5)
                     }
-                    .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule).elasticPull().disabled(importingID != nil)
+                    .modifier(RouteToolbarButton()).elasticPull().disabled(importingID != nil)
                 }
             }
         }
         .padding(11)
-        .glassEffect(.clear, in: cardShape)
+        .panelSurface(.clear, in: cardShape)
         .glassEffectID("probe-result-\(cand.id)", in: glassNS)
     }
 
     private func loadClipboardAndScan() {
         let clip = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !clip.isEmpty else {
-            banner = StatusBanner(tone: .warning, text: "剪贴板为空或不含纯文本，请先复制链接与 API Key")
+            banner = StatusBanner(tone: .warning, text: L("剪贴板为空或不含纯文本，请先复制链接与 API Key", "Copy the URL and API key as plain text first."))
             return
         }
         rawText = clip
@@ -426,7 +430,7 @@ struct RouteImportGlassBar: View {
         guard !scanning, importingID == nil else { return }
         let input = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else {
-            banner = StatusBanner(tone: .warning, text: "请先粘贴包含接口地址与 API Key 的内容")
+            banner = StatusBanner(tone: .warning, text: L("请先粘贴包含接口地址与 API Key 的内容", "Paste the endpoint and API key first."))
             return
         }
         scanning = true
@@ -435,7 +439,7 @@ struct RouteImportGlassBar: View {
         let progress = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(180))
             guard scanning, !Task.isCancelled else { return }
-            banner = StatusBanner(tone: .info, text: "正在解析内容并向 /v1/models 发起探测…")
+            banner = StatusBanner(tone: .info, text: L("正在解析内容并向 /v1/models 发起探测…", "Parsing and checking /v1/models…"))
         }
         Task {
             let existingIDs = Set(viewModel.resolvedRoutesByID.keys)
@@ -460,7 +464,7 @@ struct RouteImportGlassBar: View {
 
     private func importItem(_ item: EditableCandidate) async {
         importingID = item.id
-        banner = StatusBanner(tone: .info, text: "正在安全写入 Keychain 并验证路线健康状态…")
+        banner = StatusBanner(tone: .info, text: L("正在安全写入 Keychain 并验证路线健康状态…", "Saving to Keychain and checking routes…"))
         let result = await viewModel.importCandidate(item.candidate, displayName: item.name)
         importingID = nil
         if result.ok {
@@ -507,6 +511,7 @@ struct ModelPickerRow: View {
     let blue: Color
     let badgeKraft: Color
     let action: () -> Void
+    @Environment(\.panelAppearance) private var rowAppearance
     @State private var hovering = false
 
     var body: some View {
@@ -534,7 +539,7 @@ struct ModelPickerRow: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 10.5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovering ? Color.black.opacity(0.035) : Color.clear)
+            .background(hovering ? (rowAppearance.usesMacControls ? ink.opacity(0.08) : Color.black.opacity(0.035)) : Color.clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -554,31 +559,38 @@ struct ModelPickerPopover: View {
 
     @State private var showingAllModels = false
 
-    private let ink = Color(red: 0.078, green: 0.078, blue: 0.075)
+    @Environment(\.panelAppearance) private var detailStyle
+    @Environment(\.colorScheme) private var detailScheme
+    private var colors: DetailPalette { DetailPalette(detailStyle, detailScheme) }
+    private var ink: Color { !detailStyle.usesMacControls ? Color(red: 0.078, green: 0.078, blue: 0.075) : colors.ink }
     private var canvas: Color {
-        useModernStyle
+        if detailStyle.usesMacControls { return colors.canvas }
+        return useModernStyle
             ? Color(red: 0.945, green: 0.941, blue: 0.925)
             : Color(red: 0.933, green: 0.918, blue: 0.882)
     }
     private var card: Color {
-        useModernStyle
+        if detailStyle.usesMacControls { return colors.card }
+        return useModernStyle
             ? Color(red: 0.996, green: 0.996, blue: 0.992)
             : Color(red: 0.969, green: 0.961, blue: 0.941)
     }
     private var border: Color {
-        useModernStyle
+        if detailStyle.usesMacControls { return ink.opacity(0.22) }
+        return useModernStyle
             ? Color(red: 0.898, green: 0.890, blue: 0.871)
             : Color(red: 0.871, green: 0.847, blue: 0.800)
     }
     private var divider: Color {
-        useModernStyle
+        if detailStyle.usesMacControls { return ink.opacity(0.16) }
+        return useModernStyle
             ? Color(red: 0.910, green: 0.902, blue: 0.882)
             : Color(red: 0.855, green: 0.831, blue: 0.780)
     }
-    private let badgeKraft = Color(red: 0.894, green: 0.871, blue: 0.824)
-    private let nativePillFill = Color(red: 0.902, green: 0.933, blue: 0.984)
-    private let nativePillText = Color(red: 0.149, green: 0.212, blue: 0.306)
-    private let blue = Color(red: 0.141, green: 0.388, blue: 0.851)
+    private var badgeKraft: Color { !detailStyle.usesMacControls ? Color(red: 0.894, green: 0.871, blue: 0.824) : ink.opacity(0.12) }
+    private var nativePillFill: Color { !detailStyle.usesMacControls ? Color(red: 0.902, green: 0.933, blue: 0.984) : colors.accent.opacity(0.16) }
+    private var nativePillText: Color { !detailStyle.usesMacControls ? Color(red: 0.149, green: 0.212, blue: 0.306) : ink }
+    private var blue: Color { !detailStyle.usesMacControls ? Color(red: 0.141, green: 0.388, blue: 0.851) : colors.accent }
 
     private var mergedCatalog: ModelCatalog {
         catalog.merging(discoveredModels: discoveredModels)
@@ -612,7 +624,7 @@ struct ModelPickerPopover: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Capsule().fill(Color.black.opacity(0.14)).frame(width: 30, height: 3.5).padding(.top, 8).padding(.bottom, 6)
+            Capsule().fill((detailStyle.usesMacControls ? ink : Color.black).opacity(0.14)).frame(width: 30, height: 3.5).padding(.top, 8).padding(.bottom, 6)
             HStack {
                 if showingAllModels {
                     Button {
@@ -626,7 +638,7 @@ struct ModelPickerPopover: View {
                     Color.clear.frame(width: 24, height: 24)
                 }
                 Spacer()
-                Text(showingAllModels ? (useModernStyle ? "更多模型" : "More models") : "选择模型")
+                Text(showingAllModels ? (useModernStyle ? L("更多模型", "More models") : "More models") : L("选择模型", "Choose model"))
                     .font(FontPalette.sans(size: 14.5, medium: true)).foregroundStyle(ink)
                 Spacer()
                 Color.clear.frame(width: 24, height: 24)
@@ -658,8 +670,8 @@ struct ModelPickerPopover: View {
                             }
                         }
                     }
-                    .background(card, in: RoundedRectangle(cornerRadius: useModernStyle ? 16 : 13, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: useModernStyle ? 16 : 13, style: .continuous).strokeBorder(border, lineWidth: 0.6))
+                    .background(card, in: RoundedRectangle(cornerRadius: !detailStyle.usesMacControls && useModernStyle ? 16 : colors.radius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: !detailStyle.usesMacControls && useModernStyle ? 16 : colors.radius, style: .continuous).strokeBorder(border, lineWidth: 0.6))
                 }
                 .scrollIndicators(.hidden)
                 .frame(maxHeight: useModernStyle ? 368 : 278)
@@ -668,7 +680,7 @@ struct ModelPickerPopover: View {
             } else {
                 VStack(alignment: .leading, spacing: 11) {
                     VStack(spacing: 0) {
-                        ModelPickerRow(title: "默认（自动）", badge: "推荐", selected: selectedFamily == "auto", ink: ink, blue: blue, badgeKraft: badgeKraft) {
+                        ModelPickerRow(title: L("默认（自动）", "Default (auto)"), badge: L("推荐", "Suggested"), selected: selectedFamily == "auto", ink: ink, blue: blue, badgeKraft: badgeKraft) {
                             withAnimation(.snappy(duration: 0.22)) { selectedFamily = "auto" }
                             onChanged()
                         }
@@ -688,7 +700,7 @@ struct ModelPickerPopover: View {
                             Rectangle().fill(divider).frame(height: 0.55)
                         }
                         ModelPickerRow(
-                            title: "更多模型",
+                            title: L("更多模型", "More models"),
                             trailingDetail: selectedFamily != "auto" && !presets.contains(where: { $0.id == selectedModel })
                                 ? ModelCatalog.formatDisplayName(selectedModel) : nil,
                             showsChevron: true,
@@ -697,31 +709,31 @@ struct ModelPickerPopover: View {
                             withAnimation(.spring(duration: 0.26, bounce: 0.12)) { showingAllModels = true }
                         }
                     }
-                    .background(card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(border, lineWidth: 0.6))
+                    .background(card, in: RoundedRectangle(cornerRadius: colors.radius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: colors.radius, style: .continuous).strokeBorder(border, lineWidth: 0.6))
 
-                    Text("模型目录来自单一 JSON 与各站点 /v1/models 动态探测；选「默认」沿用各路线原有配置。")
+                    Text(L("模型目录来自单一 JSON 与各站点 /v1/models 动态探测；选「默认」沿用各路线原有配置。", "Models come from the catalog and /v1/models. Default keeps each route’s settings."))
                         .font(FontPalette.sans(size: 11.2)).foregroundStyle(ink.opacity(0.56))
                         .lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 3)
 
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("1M 上下文窗口").font(FontPalette.sans(size: 13.5, medium: true)).foregroundStyle(ink)
-                            Text("启用 1M 长上下文 beta 请求头").font(FontPalette.sans(size: 11)).foregroundStyle(ink.opacity(0.56))
+                            Text(L("1M 上下文窗口", "1M context")).font(FontPalette.sans(size: 13.5, medium: true)).foregroundStyle(ink)
+                            Text(L("启用 1M 长上下文 beta 请求头", "Enable the 1M context beta header")).font(FontPalette.sans(size: 11)).foregroundStyle(ink.opacity(0.56))
                         }
                         Spacer()
-                        KraftToggle(isOn: Binding(get: { enable1M }, set: { enable1M = $0; onChanged() }), activeColor: blue)
+                        PanelToggle(title: L("1M 上下文窗口", "1M context"), isOn: Binding(get: { enable1M }, set: { enable1M = $0; onChanged() }), legacyTint: blue)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 11)
-                    .background(card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(border, lineWidth: 0.6))
+                    .background(card, in: RoundedRectangle(cornerRadius: colors.radius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: colors.radius, style: .continuous).strokeBorder(border, lineWidth: 0.6))
                 }
                 .padding(.horizontal, 14).padding(.bottom, 14)
             }
         }
         .frame(width: 296)
         .background(canvas)
-        .environment(\.colorScheme, .light)
+        .environment(\.colorScheme, colors.scheme)
     }
 
     private func nativeMoreRow(_ entry: (family: String, id: String, label: String, count: Int)) -> some View {
@@ -731,14 +743,14 @@ struct ModelPickerPopover: View {
         let hasCounts = !routeCounts.isEmpty
         let pillLabel: String? = {
             if isFable {
-                return hasCounts ? (entry.count > 0 ? "旗舰 · \(entry.count) 站" : "旗舰 · 待开放") : "旗舰"
+                return hasCounts ? (entry.count > 0 ? L("旗舰 · \(entry.count) 站", "Flagship · \(entry.count) sites") : L("旗舰 · 待开放", "Flagship · Soon")) : L("旗舰", "Flagship")
             }
             if isOpus {
-                return hasCounts ? (entry.count > 0 ? "\(entry.count) 站" : "待开放") : "Pro"
+                return hasCounts ? (entry.count > 0 ? L("\(entry.count) 站", "\(entry.count) sites") : L("待开放", "Soon")) : "Pro"
             }
             return nil
         }()
-        let pillFill = (hasCounts && entry.count == 0) ? Color.black.opacity(0.055) : nativePillFill
+        let pillFill = (hasCounts && entry.count == 0) ? (detailStyle.usesMacControls ? ink.opacity(0.08) : Color.black.opacity(0.055)) : nativePillFill
         let pillInk = (hasCounts && entry.count == 0) ? ink.opacity(0.48) : nativePillText
 
         return Button {
@@ -771,8 +783,8 @@ struct ModelPickerPopover: View {
                 if isFable {
                     Text(
                         hasCounts && entry.count == 0
-                            ? "高阶扩展推理系列；当前已检测站点暂未开放，上线后点击「校验」即可自动识别。"
-                            : "高阶扩展推理系列；支持与常规线路分开切换，适合复杂长程推理任务。"
+                            ? L("高阶扩展推理系列；当前已检测站点暂未开放，上线后点击「校验」即可自动识别。", "Extended reasoning is unavailable on these routes. Check again when supported.")
+                            : L("高阶扩展推理系列；支持与常规线路分开切换，适合复杂长程推理任务。", "Extended reasoning for complex tasks. Switch independently of standard routes.")
                     )
                     .font(FontPalette.sans(size: 11.2))
                     .foregroundStyle(ink.opacity(0.56))
@@ -798,6 +810,7 @@ struct RouteContextRow: View {
     let ink: Color
     let badgeKraft: Color
     let action: () -> Void
+    @Environment(\.panelAppearance) private var rowAppearance
     @State private var hovering = false
 
     var body: some View {
@@ -820,7 +833,7 @@ struct RouteContextRow: View {
             }
             .padding(.horizontal, 13).padding(.vertical, subtitle == nil ? 10 : 8.5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovering ? Color.black.opacity(0.035) : Color.clear)
+            .background(hovering ? (rowAppearance.usesMacControls ? ink.opacity(0.08) : Color.black.opacity(0.035)) : Color.clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { hovering = $0 }
@@ -828,6 +841,8 @@ struct RouteContextRow: View {
 }
 
 struct RouteContextPopover: View {
+    var balance: BalanceSnapshot? = nil
+    var onBalance: (() -> Void)? = nil
     let route: RouteEntry
     let ban: RouteBanBadge?
     let recentDirectories: [String]
@@ -839,14 +854,16 @@ struct RouteContextPopover: View {
     let onDeleteManaged: (() -> Void)?
     let dismiss: () -> Void
 
-    private let ink = Color(red: 0.078, green: 0.078, blue: 0.075)
-    private let canvas = Color(red: 0.933, green: 0.918, blue: 0.882)
-    private let card = Color(red: 0.969, green: 0.961, blue: 0.941)
-    private let border = Color(red: 0.871, green: 0.847, blue: 0.800)
-    private let divider = Color(red: 0.855, green: 0.831, blue: 0.780)
-    private let badgeKraft = Color(red: 0.894, green: 0.871, blue: 0.824)
-    private let blue = Color(red: 0.141, green: 0.388, blue: 0.851)
-    private let terracotta = Color(red: 0.788, green: 0.392, blue: 0.259)
+    @Environment(\.panelAppearance) private var detailStyle
+    @Environment(\.colorScheme) private var detailScheme
+    private var colors: DetailPalette { DetailPalette(detailStyle, detailScheme) }
+    private var ink: Color { !detailStyle.usesMacControls ? Color(red: 0.078, green: 0.078, blue: 0.075) : colors.ink }
+    private var canvas: Color { !detailStyle.usesMacControls ? Color(red: 0.933, green: 0.918, blue: 0.882) : colors.canvas }
+    private var card: Color { !detailStyle.usesMacControls ? Color(red: 0.969, green: 0.961, blue: 0.941) : colors.card }
+    private var border: Color { !detailStyle.usesMacControls ? Color(red: 0.871, green: 0.847, blue: 0.800) : ink.opacity(0.22) }
+    private var divider: Color { !detailStyle.usesMacControls ? Color(red: 0.855, green: 0.831, blue: 0.780) : ink.opacity(0.16) }
+    private var badgeKraft: Color { !detailStyle.usesMacControls ? Color(red: 0.894, green: 0.871, blue: 0.824) : ink.opacity(0.12) }
+    private var blue: Color { !detailStyle.usesMacControls ? Color(red: 0.141, green: 0.388, blue: 0.851) : colors.accent }
 
     private func tildePath(_ path: String) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -856,50 +873,64 @@ struct RouteContextPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Capsule().fill(Color.black.opacity(0.14)).frame(width: 28, height: 3.5).frame(maxWidth: .infinity).padding(.top, 2)
+            Capsule().fill((detailStyle.usesMacControls ? ink : Color.black).opacity(0.14)).frame(width: 28, height: 3.5).frame(maxWidth: .infinity).padding(.top, 2)
             VStack(spacing: 2) {
                 Text(route.name).font(FontPalette.serif(size: 15, display: false, medium: true)).foregroundStyle(ink)
                 Text(route.host).font(FontPalette.mono(size: 10.5)).foregroundStyle(ink.opacity(0.52))
+                if let check = route.check {
+                    Text(check.statusLine).font(FontPalette.sans(size: 11, medium: true))
+                        .foregroundStyle(ink.opacity(0.78)).help(check.datedStatus)
+                }
             }
             .frame(maxWidth: .infinity).padding(.bottom, 2)
+
+            if let onBalance {
+                RouteContextRow(title: L("查询余额", "Check balance"), subtitle: balance?.label,
+                                trailingIcon: "creditcard", ink: ink, badgeKraft: badgeKraft) {
+                    dismiss()
+                    onBalance()
+                }
+                .background(card, in: RoundedRectangle(cornerRadius: colors.radius))
+                .overlay(RoundedRectangle(cornerRadius: colors.radius).strokeBorder(border, lineWidth: 0.6))
+            }
 
             if let ban {
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("当前不可用").font(FontPalette.sans(size: 12.5, medium: true)).foregroundStyle(ink)
+                        Text(L("当前不可用", "Unavailable")).font(FontPalette.sans(size: 12.5, medium: true)).foregroundStyle(ink)
                         Text(ban.detail).font(FontPalette.sans(size: 11)).foregroundStyle(ink.opacity(0.58))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 13).padding(.vertical, 9.5)
                     Rectangle().fill(divider).frame(height: 0.55)
-                    RouteContextRow(title: "打开站点控制台", trailingIcon: "arrow.up.right", tint: blue, ink: ink, badgeKraft: badgeKraft) {
+                    RouteContextRow(title: L("打开站点控制台", "Open provider console"), trailingIcon: "arrow.up.right", tint: blue, ink: ink, badgeKraft: badgeKraft) {
                         if let url = URL(string: route.topUpURL) { NSWorkspace.shared.open(url) }
                         dismiss()
                     }
                     if ban.isManual {
                         Rectangle().fill(divider).frame(height: 0.55)
-                        RouteContextRow(title: "恢复启用此路线", trailingIcon: "checkmark.circle", ink: ink, badgeKraft: badgeKraft) {
+                        RouteContextRow(title: L("恢复启用此路线", "Resume route"), trailingIcon: "checkmark.circle", ink: ink, badgeKraft: badgeKraft) {
                             onToggleBan(); dismiss()
                         }
                     }
                 }
-                .background(card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(border, lineWidth: 0.6))
+                .background(card, in: RoundedRectangle(cornerRadius: colors.radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: colors.radius, style: .continuous).strokeBorder(border, lineWidth: 0.6))
             } else {
                 VStack(spacing: 0) {
-                    RouteContextRow(title: "启动新会话", trailingIcon: "terminal", ink: ink, badgeKraft: badgeKraft) { onLaunch(); dismiss() }
+                    RouteContextRow(title: L("启动新会话", "New session"), trailingIcon: "terminal", ink: ink, badgeKraft: badgeKraft) { onLaunch(); dismiss() }
                     Rectangle().fill(divider).frame(height: 0.55)
-                    RouteContextRow(title: "继续上次对话", trailingBadge: "-c", ink: ink, badgeKraft: badgeKraft) { onContinue(); dismiss() }
+                    RouteContextRow(title: L("继续上次对话", "Resume last chat"), trailingBadge: "-c", ink: ink, badgeKraft: badgeKraft) { onContinue(); dismiss() }
                     Rectangle().fill(divider).frame(height: 0.55)
-                    RouteContextRow(title: "选择文件夹并启动…", trailingIcon: "folder", ink: ink, badgeKraft: badgeKraft) {
+                    RouteContextRow(title: L("选择文件夹并启动…", "Choose folder and start…"), trailingIcon: "folder", ink: ink, badgeKraft: badgeKraft) {
                         dismiss(); DispatchQueue.main.async { onChooseFolder() }
                     }
                 }
-                .background(card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(border, lineWidth: 0.6))
+                .background(card, in: RoundedRectangle(cornerRadius: colors.radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: colors.radius, style: .continuous).strokeBorder(border, lineWidth: 0.6))
 
                 if !recentDirectories.isEmpty {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("最近工作目录").font(FontPalette.sans(size: 10.5, medium: true)).foregroundStyle(ink.opacity(0.55)).padding(.horizontal, 4)
+                        Text(L("最近工作目录", "Recent folders")).font(FontPalette.sans(size: 10.5, medium: true)).foregroundStyle(ink.opacity(0.55)).padding(.horizontal, 4)
                         VStack(spacing: 0) {
                             ForEach(Array(recentDirectories.enumerated()), id: \.element) { idx, dir in
                                 let name = URL(fileURLWithPath: dir).lastPathComponent
@@ -909,35 +940,35 @@ struct RouteContextPopover: View {
                                 if idx < recentDirectories.count - 1 { Rectangle().fill(divider).frame(height: 0.55) }
                             }
                         }
-                        .background(card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(border, lineWidth: 0.6))
+                        .background(card, in: RoundedRectangle(cornerRadius: colors.radius, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: colors.radius, style: .continuous).strokeBorder(border, lineWidth: 0.6))
                     }
                 }
 
                 VStack(spacing: 0) {
-                    RouteContextRow(title: "打开站点控制台", trailingIcon: "arrow.up.right", tint: blue, ink: ink, badgeKraft: badgeKraft) {
+                    RouteContextRow(title: L("打开站点控制台", "Open provider console"), trailingIcon: "arrow.up.right", tint: blue, ink: ink, badgeKraft: badgeKraft) {
                         if let url = URL(string: route.topUpURL) { NSWorkspace.shared.open(url) }
                         dismiss()
                     }
                     Rectangle().fill(divider).frame(height: 0.55)
-                    RouteContextRow(title: "临时屏蔽此路线", trailingIcon: "nosign", tint: terracotta, ink: ink, badgeKraft: badgeKraft) {
+                    RouteContextRow(title: L("临时屏蔽此路线", "Pause route"), trailingIcon: "nosign", tint: detailStyle.usesMacControls ? colors.warning : Color(red: 0.788, green: 0.392, blue: 0.259), ink: ink, badgeKraft: badgeKraft) {
                         onToggleBan(); dismiss()
                     }
                     if let onDeleteManaged {
                         Rectangle().fill(divider).frame(height: 0.55)
-                        RouteContextRow(title: "从管家移除此路线", trailingIcon: "trash", tint: terracotta, ink: ink, badgeKraft: badgeKraft) {
+                        RouteContextRow(title: L("从管家移除此路线", "Remove route"), trailingIcon: "trash", tint: detailStyle.usesMacControls ? colors.danger : Color(red: 0.788, green: 0.392, blue: 0.259), ink: ink, badgeKraft: badgeKraft) {
                             onDeleteManaged(); dismiss()
                         }
                     }
                 }
-                .background(card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(border, lineWidth: 0.6))
+                .background(card, in: RoundedRectangle(cornerRadius: colors.radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: colors.radius, style: .continuous).strokeBorder(border, lineWidth: 0.6))
             }
         }
         .padding(.horizontal, 13).padding(.top, 8).padding(.bottom, 13)
         .frame(width: 266)
         .background(canvas)
-        .environment(\.colorScheme, .light)
+        .environment(\.colorScheme, colors.scheme)
     }
 }
 
@@ -946,9 +977,12 @@ struct RouteSuspensionPopover: View {
     let ban: RouteBanBadge
     let dismiss: () -> Void
 
-    private let ink = Color(red: 0.078, green: 0.078, blue: 0.075)
-    private let paper = Color(red: 0.980, green: 0.976, blue: 0.961)
-    private let terracotta = Color(red: 0.851, green: 0.467, blue: 0.341)
+    @Environment(\.panelAppearance) private var detailStyle
+    @Environment(\.colorScheme) private var detailScheme
+    private var colors: DetailPalette { DetailPalette(detailStyle, detailScheme) }
+    private var ink: Color { !detailStyle.usesMacControls ? Color(red: 0.078, green: 0.078, blue: 0.075) : colors.ink }
+    private var paper: Color { !detailStyle.usesMacControls ? Color(red: 0.980, green: 0.976, blue: 0.961) : colors.canvas }
+    private var terracotta: Color { !detailStyle.usesMacControls ? Color(red: 0.851, green: 0.467, blue: 0.341) : colors.accent }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -956,50 +990,51 @@ struct RouteSuspensionPopover: View {
                 Image(systemName: "asterisk").font(.system(size: 13, weight: .bold)).foregroundStyle(terracotta)
                 Text(route.name).font(FontPalette.serif(size: 15, display: true, medium: true)).foregroundStyle(ink)
             }
-            Text("该路线已暂停").font(FontPalette.sans(size: 17, medium: true)).foregroundStyle(ink)
+            Text(L("该路线已暂停", "Route paused")).font(FontPalette.sans(size: 17, medium: true)).foregroundStyle(ink)
             SketchPadlock(color: ink, size: 34).padding(.vertical, 2)
-            Text("由于检测到异常或模型限制，已暂时拦截「\(route.name)」。你的密钥和其他路线不受影响。")
+            Text(L("由于检测到异常或模型限制，已暂时拦截「\(route.name)」。你的密钥和其他路线不受影响。", "“\(route.name)” was paused due to an error or model restriction. Your key and other routes are unaffected."))
                 .font(FontPalette.sans(size: 12)).foregroundStyle(ink.opacity(0.84))
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 7) {
                     Text("1").font(FontPalette.mono(size: 11, medium: true)).foregroundStyle(ink.opacity(0.65))
                     VStack(alignment: .leading, spacing: 1.5) {
-                        Text("暂停原因").font(FontPalette.sans(size: 11.5, medium: true)).foregroundStyle(ink)
+                        Text(L("暂停原因", "Reason")).font(FontPalette.sans(size: 11.5, medium: true)).foregroundStyle(ink)
                         Text(ban.detail).font(FontPalette.sans(size: 11)).foregroundStyle(ink.opacity(0.58))
                     }
                 }
                 HStack(alignment: .top, spacing: 7) {
                     Text("2").font(FontPalette.mono(size: 11, medium: true)).foregroundStyle(ink.opacity(0.65))
                     VStack(alignment: .leading, spacing: 1.5) {
-                        Text("如何处理").font(FontPalette.sans(size: 11.5, medium: true)).foregroundStyle(ink)
-                        Text("请在上方切换受支持的模型，或改用其他可用路线。").font(FontPalette.sans(size: 11)).foregroundStyle(ink.opacity(0.58))
+                        Text(L("如何处理", "Next steps")).font(FontPalette.sans(size: 11.5, medium: true)).foregroundStyle(ink)
+                        Text(L("请在上方切换受支持的模型，或改用其他可用路线。", "Select a supported model or another available route.")).font(FontPalette.sans(size: 11)).foregroundStyle(ink.opacity(0.58))
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(10)
-            .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.black.opacity(0.08), lineWidth: 0.6))
+            .background(detailStyle.usesMacControls ? colors.card : Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(detailStyle.usesMacControls ? ink.opacity(0.12) : Color.black.opacity(0.08), lineWidth: 0.6))
 
             Button {
                 if let url = URL(string: route.topUpURL) { NSWorkspace.shared.open(url) }
                 dismiss()
             } label: {
-                Text("打开控制台").font(FontPalette.sans(size: 12, medium: true)).foregroundStyle(Color(red: 0.14, green: 0.39, blue: 0.85))
+                Text(L("打开控制台", "Open console")).font(FontPalette.sans(size: 12, medium: true)).foregroundStyle(detailStyle.usesMacControls ? colors.accent : Color(red: 0.14, green: 0.39, blue: 0.85))
             }
             .buttonStyle(.plain)
 
             Button(action: dismiss) {
-                Text("知道了").font(FontPalette.sans(size: 12, medium: true)).foregroundStyle(.white)
+                Text(L("知道了", "OK")).font(FontPalette.sans(size: 12, medium: true)).foregroundStyle(colors.inverse)
                     .frame(maxWidth: .infinity).padding(.vertical, 8).background(ink, in: Capsule())
             }
             .buttonStyle(.plain)
         }
-        .padding(16).frame(width: 268).background(paper).environment(\.colorScheme, .light)
+        .padding(16).frame(width: 268).background(paper).environment(\.colorScheme, colors.scheme)
     }
 }
 
 struct RouteTileButton: View {
+    let owner: ButlerViewModel
     @Environment(\.panelAppearance) private var appearance
     let theme: ThemePalette
     let route: RouteEntry
@@ -1055,7 +1090,7 @@ struct RouteTileButton: View {
                     .lineLimit(1)
                 Spacer(minLength: 3)
                 if isBanned {
-                    Text("已暂停")
+                    Text(L("已暂停", "Paused"))
                         .font(FontPalette.serif(size: 11, display: false, medium: true))
                         .foregroundStyle(Color(red: 0.72, green: 0.29, blue: 0.18))
                         .opacity(Double(shackleClosed))
@@ -1110,6 +1145,8 @@ struct RouteTileButton: View {
         .rightClickAction { showContextPopover.toggle() }
         .popover(isPresented: $showContextPopover, arrowEdge: .bottom) {
             RouteContextPopover(
+                balance: owner.balances[route.id],
+                onBalance: { owner.balanceRoute = route },
                 route: route,
                 ban: ban,
                 recentDirectories: recentDirectories,
@@ -1122,7 +1159,8 @@ struct RouteTileButton: View {
                 dismiss: { showContextPopover = false }
             )
         }
-        .help(ban.map { "\(route.host) · \($0.detail)" } ?? [route.host, modelLabel.isEmpty ? nil : modelLabel].compactMap { $0 }.joined(separator: " · "))
+        .help([ban.map { "\(route.host) · \($0.detail)" } ?? [route.host, modelLabel].filter { !$0.isEmpty }.joined(separator: " · "),
+               route.checkSummary, owner.balanceHelp(route)].joined(separator: "\n"))
         .onChange(of: isBanned) { _, newValue in triggerBanAnimation(active: newValue) }
     }
 }

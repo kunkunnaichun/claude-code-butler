@@ -1,3 +1,4 @@
+import AquaForge
 import AppKit
 import Metal
 import Observation
@@ -832,7 +833,27 @@ public struct SlidingGlassTrack<Value: Hashable>: View {
         }
     }
 
+    @Environment(\.panelAppearance) private var appearance
+
     public var body: some View {
+        switch appearance {
+        case .aqua:
+            Aqua.SegmentedControl(values: items.map(\.value), selection: $selection) { value in
+                Text(items.first { $0.value == value }?.label ?? "")
+            }
+        case .platinum, .paper, .graphite:
+            PeriodSegments(items: items, selection: $selection)
+        case .sequoia:
+            Picker("", selection: $selection) {
+                ForEach(items, id: \.value) { item in Text(item.label).tag(item.value) }
+            }
+            .labelsHidden().pickerStyle(.segmented).fixedSize()
+        default:
+            glassTrack
+        }
+    }
+
+    @ViewBuilder private var glassTrack: some View {
         let usesMetalLens = SlidingGlassLensPipeline.shared != nil && trackSize.width > 8 && trackSize.height > 8
         let activeHighlight = usesMetalLens ? selectedIndex : (engine.hasInitialized ? engine.highlightedIndex : selectedIndex)
         let hPad: CGFloat = items.count >= 5 ? 5 : (items.count == 4 ? 8 : 11)

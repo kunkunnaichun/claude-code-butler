@@ -3,7 +3,11 @@ import Security
 
 public struct DesktopIssue: LocalizedError, Sendable {
     public let message: String
-    public init(_ message: String) { self.message = message }
+    public let rollbackIncomplete: Bool
+    public init(_ message: String, rollbackIncomplete: Bool = false) {
+        self.message = message
+        self.rollbackIncomplete = rollbackIncomplete
+    }
     public var errorDescription: String? { message }
 }
 
@@ -18,12 +22,12 @@ public struct DesktopGateway: Sendable {
         guard let u = URLComponents(string: credentials.baseURL),
               u.scheme?.lowercased() == "https", let host = u.host, !host.isEmpty,
               u.user == nil, u.password == nil, u.query == nil, u.fragment == nil else {
-            throw DesktopIssue("仅支持不含登录信息的 HTTPS 网关")
+            throw DesktopIssue(L("仅支持不含登录信息的 HTTPS 网关", "Use an HTTPS gateway URL without embedded credentials."))
         }
         let bearer = credentials.authToken.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = bearer.isEmpty ? credentials.primarySecret : bearer
         guard !key.isEmpty, !key.contains(where: { $0.isWhitespace }), !key.hasPrefix("{") else {
-            throw DesktopIssue("缺少可用的网关凭据")
+            throw DesktopIssue(L("缺少可用的网关凭据", "Missing gateway credentials."))
         }
         url = credentials.baseURL
         scheme = bearer.isEmpty ? "x-api-key" : "bearer"
@@ -36,7 +40,7 @@ public struct DesktopGateway: Sendable {
             names.append(name)
             if names.count == 200 { break }
         }
-        guard !names.isEmpty else { throw DesktopIssue("未找到可直连的 Claude 模型，请校验线路或使用终端") }
+        guard !names.isEmpty else { throw DesktopIssue(L("未找到可直连的 Claude 模型，请校验线路或使用终端", "No compatible Claude model. Check routes or use Terminal.")) }
         models = names
     }
 

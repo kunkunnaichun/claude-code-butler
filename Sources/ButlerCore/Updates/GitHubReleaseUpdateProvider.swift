@@ -154,21 +154,21 @@ public struct GitHubReleaseUpdateProvider: UpdateProvider {
                 return evaluate(release: cachedRelease, currentVersion: currentVersion)
             }
             if response.statusCode == 404 {
-                return .failed(message: "无法访问发布页，请检查 GitHub CLI 登录和仓库权限")
+                return .failed(message: L("无法访问发布页，请检查 GitHub CLI 登录和仓库权限", "Cannot access releases. Check GitHub CLI permissions."))
             }
             guard (200..<300).contains(response.statusCode) else {
-                return .failed(message: "检查更新失败（HTTP \(response.statusCode)）")
+                return .failed(message: L("检查更新失败（HTTP \(response.statusCode)）", "Update check failed (HTTP \(response.statusCode))."))
             }
 
             let payload = try JSONDecoder().decode(GitHubReleasePayload.self, from: response.body)
             guard let release = makeRelease(from: payload) else {
-                return .failed(message: "无法解析最新版本信息")
+                return .failed(message: L("无法解析最新版本信息", "Invalid release information."))
             }
             let newETag = response.headers["etag"]
             try? cacheStore.save(UpdateCacheRecord(etag: newETag, checkedAt: .now, latestRelease: release))
             return evaluate(release: release, currentVersion: currentVersion)
         } catch {
-            return .failed(message: "网络异常，暂时无法检查更新")
+            return .failed(message: L("网络异常，暂时无法检查更新", "Network error. Check for updates later."))
         }
     }
 

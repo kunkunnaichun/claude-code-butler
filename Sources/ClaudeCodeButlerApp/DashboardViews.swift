@@ -13,28 +13,21 @@ struct MainDashboardView: View {
     @State private var terminalHeight: CGFloat = 0
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    @State private var lowerCardsFusing = false
-    @State private var lowerContentVisible = true
-    @State private var settingsSurfaceVisible = false
-    @State private var settingsContentVisible = false
-    @State private var showCloseGlyph = false
-    @State private var orbOffsetY: CGFloat = 0
-    @State private var orbScale: CGFloat = 1
-    @State private var routesRecoilScaleY: CGFloat = 1
-    @State private var scrollFrame: CGRect = .zero
-    @State private var settingsPanelHeight: CGFloat = 0
-    @State private var transitionTask: Task<Void, Never>?
-    @Namespace private var lowerGlassNS
-    @Namespace private var settingsDockNS
+    @State private var viewportHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let theme = ThemePalette.default
+    private var theme: ThemePalette {
+        let pack = viewModel.dashboardTheme
+        let finish = viewModel.activeSafeguards == nil && pack?.layout?.native != true ? pack?.finish(system: systemScheme) : nil
+        return ThemePalette(appearance: appearance, finish: finish)
+    }
+    @Environment(\.colorScheme) private var systemScheme
     private var appearance: PanelAppearance { viewModel.preferences.panelAppearance }
 
     private var contentHeight: CGFloat? {
         // Observe geometry even during initial discovery. The last session refresh
         // may change only the label, leaving the measured height unchanged.
         let height = viewModel.desktopSelected ? desktopHeight : terminalHeight
-        guard height > 0, !viewModel.showSettings, !settingsSurfaceVisible,
+        guard height > 0,
               viewModel.activeSafeguards == nil else { return nil }
         return height
     }
@@ -57,10 +50,10 @@ struct MainDashboardView: View {
             ZStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text(viewModel.config.displayName)
+                        Text(L(viewModel.config.displayName, "Claude Code Butler"))
                             .font(.title2.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.96))
-                            .shadow(color: .black.opacity(0.45), radius: 2, y: 0.5)
+                            .foregroundStyle(appearance.usesMacControls && appearance != .paper ? Color.primary : .white.opacity(0.96))
+                            .shadow(color: .black.opacity(appearance.usesMacControls ? 0 : 0.45), radius: 2, y: 0.5)
                         Spacer()
                         if let release = viewModel.availableUpdate {
                             updateBadge(release: release)
@@ -69,16 +62,14 @@ struct MainDashboardView: View {
                                 .transition(.opacity)
                         }
                         Button(action: collapse) {
-                            Image(systemName: "chevron.up")
+                            Image(systemName: viewModel.panelEdge.collapseSymbol)
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.94))
-                                .shadow(color: .black.opacity(0.55), radius: 1)
+                                .foregroundStyle(appearance.usesMacControls ? Color.primary : .white.opacity(0.94))
+                                .shadow(color: .black.opacity(appearance.usesMacControls ? 0 : 0.55), radius: 1)
                                 .frame(width: 36, height: 24)
                         }
-                        .buttonStyle(GlassControlButtonStyle(tint: Color.black.opacity(0.30)))
-                        .elasticPull()
-                        .environment(\.colorScheme, .dark)
-                        .accessibilityLabel("收起")
+                        .modifier(PanelIconButton())
+                        .accessibilityLabel(L("收起", "Collapse"))
                         .keyboardShortcut(.escape, modifiers: [])
                     }
 
@@ -100,7 +91,6 @@ struct MainDashboardView: View {
                                 DesktopDashboard(
                                     viewModel: viewModel,
                                     onOpenSafeguards: { payload in
-                                        viewModel.showSettings = false
                                         withAnimation(.spring(duration: 0.30, bounce: 0.12)) {
                                             viewModel.activeSafeguards = payload
                                         }
@@ -108,7 +98,7 @@ struct MainDashboardView: View {
                                     },
                                     revealControls: {
                                         DispatchQueue.main.async {
-                                            guard desktopHeight > scrollFrame.height + 1 else { return }
+                                            guard desktopHeight > viewportHeight + 1 else { return }
                                             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
                                                 scrollProxy.scrollTo("desktop-controls", anchor: .bottom)
                                             }
@@ -117,37 +107,19 @@ struct MainDashboardView: View {
                                 )
                                     .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { desktopHeight = $0 }
                                     .id("desktop-routes")
-                                    .allowsHitTesting(!viewModel.showSettings)
-                                    .accessibilityHidden(viewModel.showSettings)
                                     .transition(.asymmetric(
                                         insertion: .opacity.combined(with: .scale(scale: 0.99, anchor: .top)),
                                         removal: .opacity
                                     ))
                             } else {
                                 VStack(alignment: .leading, spacing: 9) {
-                                    RoutesDashboardCard(
-                                        viewModel: viewModel,
-                                        onOpenSafeguards: { payload in
-                                            viewModel.showSettings = false
-                                            withAnimation(.spring(duration: 0.30, bounce: 0.12)) {
-                                                viewModel.activeSafeguards = payload
-                                            }
-                                            onToggleWide(true)
-                                        }
-                                    )
-                                    .id("terminal-routes")
-                                    .allowsHitTesting(!viewModel.showSettings)
-                                    .accessibilityHidden(viewModel.showSettings)
-                                    .scaleEffect(
-                                        x: 1 + (1 - routesRecoilScaleY) * 0.28,
-                                        y: routesRecoilScaleY,
-                                        anchor: .bottom
-                                    )
-                                    lowerFusedStage
-                                        .opacity(settingsSurfaceVisible ? 0 : 1)
-                                        .frame(height: settingsSurfaceVisible ? 0 : nil, alignment: .top)
-                                        .allowsHitTesting(!viewModel.showSettings)
-                                        .accessibilityHidden(viewModel.showSettings)
+                                    if let layout = viewModel.dashboardTheme?.layout,
+                                       layout.terminal != DashboardLayout().terminal || !layout.paired || layout.gap != 9 {
+                                        arrangedCards(layout)
+                                    } else {
+                                        terminalRoutes
+                                        dashboardCards
+                                    }
                                 }
                                 .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { terminalHeight = $0 }
                                 .transition(.asymmetric(
@@ -162,97 +134,74 @@ struct MainDashboardView: View {
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(.hidden)
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .named("dashboard-stage"))
-                    } action: { frame in
-                        scrollFrame = frame
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.height.rounded()
+                    } action: { height in
+                        guard abs(viewportHeight - height) > 1 else { return }
+                        viewportHeight = height
                     }
-                    .padding(.bottom, settingsSurfaceVisible ? settingsPanelHeight + 10 : 0)
 
-                    // Reserve bottom bar height so ScrollView stops cleanly above the dock.
-                    // Keep `终端 / 桌面` anchored on the leading edge, separate from the right-side
-                    // Settings Liquid Glass container so their glass fields never bleed together.
                     HStack(spacing: 8) {
                         if viewModel.activeSafeguards == nil {
                             clientSwitch
                         }
                         Spacer()
-                        Color.clear.frame(width: 30, height: 30)
+                        if viewModel.activeSafeguards == nil {
+                            settingsButton
+                        } else {
+                            Color.clear.frame(width: 30, height: 30)
+                        }
                         Button { NSApplication.shared.terminate(nil) } label: {
                             Image(systemName: "power")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.94))
-                                .shadow(color: .black.opacity(0.55), radius: 1)
+                                .foregroundStyle(appearance.usesMacControls ? Color.primary : .white.opacity(0.94))
+                                .shadow(color: .black.opacity(appearance.usesMacControls ? 0 : 0.55), radius: 1)
                                 .frame(width: 30, height: 30)
                         }
-                        .buttonStyle(GlassControlButtonStyle(tint: Color.black.opacity(0.30)))
-                        .elasticPull()
-                        .environment(\.colorScheme, .dark)
-                        .accessibilityLabel("退出 \(viewModel.config.displayName)")
+                        .modifier(PanelIconButton())
+                        .accessibilityLabel(L("退出 \(viewModel.config.displayName)", "Quit Claude Code Butler"))
                     }
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background {
-                    if viewModel.activeSafeguards == nil { panelBackdrop }
+                    if viewModel.activeSafeguards == nil {
+                        if appearance.usesMacControls {
+                            MacPanelBackdrop().clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                        } else { panelBackdrop }
+                        if let finish = theme.finish {
+                            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                                .fill(finish.tint.opacity(finish.strength * 0.72))
+                                .allowsHitTesting(false)
+                        }
+                    }
                 }
 
-                // Shared native Liquid Glass dock: both the fused tinted Settings panel and the
-                // circular settings/× button live as direct siblings inside one GlassEffectContainer,
-                // letting macOS render genuine refractive liquid bridging, tear-apart, and bounce.
-                if viewModel.activeSafeguards == nil {
-                    settingsGlassDock
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 14)
-                }
             }
-            .coordinateSpace(name: "dashboard-stage")
             .environment(\.panelAppearance, appearance)
+            .environment(\.panelPalette, theme)
             .onChange(of: appearance) { _, _ in onAppearanceChange() }
-            .environment(\.colorScheme, .dark)
-            .onChange(of: viewModel.showSettings) { _, open in
-                driveSettingsMorph(opening: open, scrollProxy: scrollProxy)
-            }
-            .onChange(of: viewModel.desktopSelected) { _, _ in
-                if viewModel.showSettings { viewModel.showSettings = false }
-            }
+            .environment(\.colorScheme, appearance.scheme(system: systemScheme))
             .onChange(of: viewModel.activeSafeguards != nil) { _, showingReport in
                 guard showingReport else { return }
-                transitionTask?.cancel()
-                lowerCardsFusing = false
-                lowerContentVisible = true
-                settingsSurfaceVisible = false
-                settingsContentVisible = false
-                showCloseGlyph = false
-                orbOffsetY = 0
-                orbScale = 1
-                routesRecoilScaleY = 1
                 DispatchQueue.main.async {
                     scrollProxy.scrollTo("safeguards-top", anchor: .top)
                 }
             }
-            .onDisappear {
-                transitionTask?.cancel()
-                transitionTask = nil
-            }
-            .sheet(isPresented: Binding(
-                get: { viewModel.showUpdateSheet },
-                set: { viewModel.showUpdateSheet = $0 }
-            )) {
-                if let release = viewModel.availableUpdate {
-                    UpdateDetailsSheet(release: release, viewModel: viewModel)
-                        .interactiveDismissDisabled(viewModel.installProgress != nil)
-                }
+            .modifier(UpdatePresentation(model: viewModel, inWorkspace: false))
+            .sheet(item: Binding(get: { viewModel.balanceRoute }, set: { viewModel.balanceRoute = $0 })) { route in
+                BalanceSheet(owner: viewModel, route: route)
+                    .panelTheme(appearance, system: systemScheme)
             }
             .task(id: viewModel.dashboardReady) {
                 guard viewModel.dashboardReady else { return }
                 Task { await viewModel.refreshModelCatalog() }
                 await viewModel.reloadRoutes(force: false)
-                await viewModel.refreshUsage()
                 while !Task.isCancelled {
-                    await viewModel.refreshSessions()
-                    try? await Task.sleep(for: .seconds(15))
                     await viewModel.refreshUsage()
+                    guard !Task.isCancelled else { return }
+                    await viewModel.refreshSessions()
+                    do { try await Task.sleep(for: .seconds(15)) } catch { return }
                 }
             }
         }
@@ -267,41 +216,59 @@ struct MainDashboardView: View {
         }
     }
 
-    /// Lower stage where Usage, Models, and Sessions fade text and fuse smoothly into a unified
-    /// warm plate using native GlassEffectContainer spacing & glassEffectUnion (no hard border lines during melt).
-    private var lowerFusedStage: some View {
-        GlassEffectContainer(spacing: lowerCardsFusing ? 28 : 7) {
-            VStack(alignment: .leading, spacing: lowerCardsFusing ? 1 : 9) {
-                UsageDashboardCard(
-                    viewModel: viewModel,
-                    contentOpacity: lowerContentVisible ? 1 : 0,
-                    fusing: lowerCardsFusing,
-                    borderOpacity: lowerContentVisible ? 1 : 0
-                )
-                .glassEffectUnion(id: lowerCardsFusing ? "lower-fusion" : nil, namespace: lowerGlassNS)
-                .scaleEffect(lowerCardsFusing ? 0.992 : 1, anchor: .bottom)
+    private var terminalRoutes: some View {
+        RoutesDashboardCard(
+            viewModel: viewModel,
+            onOpenSafeguards: { payload in
+                withAnimation(.spring(duration: 0.30, bounce: 0.12)) {
+                    viewModel.activeSafeguards = payload
+                }
+                onToggleWide(true)
+            }
+        )
+        .id("terminal-routes")
+    }
 
-                HStack(alignment: .top, spacing: lowerCardsFusing ? 1 : 9) {
-                    ModelsDashboardCard(
-                        viewModel: viewModel,
-                        contentOpacity: lowerContentVisible ? 1 : 0,
-                        fusing: lowerCardsFusing,
-                        borderOpacity: lowerContentVisible ? 1 : 0
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .glassEffectUnion(id: lowerCardsFusing ? "lower-fusion" : nil, namespace: lowerGlassNS)
+    private func arrangedCards(_ layout: DashboardLayout) -> some View {
+        VStack(alignment: .leading, spacing: CGFloat(layout.gap)) {
+            ForEach(layout.rows(showQuota: viewModel.preferences.showQuota)) { row in
+                if let second = row.second {
+                    HStack(alignment: .top, spacing: CGFloat(layout.gap)) {
+                        block(row.id).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        block(second).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }.fixedSize(horizontal: false, vertical: true)
+                } else {
+                    block(row.id).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
 
-                    SessionsDashboardCard(
-                        viewModel: viewModel,
-                        contentOpacity: lowerContentVisible ? 1 : 0,
-                        fusing: lowerCardsFusing,
-                        borderOpacity: lowerContentVisible ? 1 : 0
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .glassEffectUnion(id: lowerCardsFusing ? "lower-fusion" : nil, namespace: lowerGlassNS)
+    @ViewBuilder private func block(_ item: PanelBlock) -> some View {
+        switch item {
+        case .routes: terminalRoutes
+        case .quota: DashboardQuotaCard(model: viewModel)
+        case .usage: UsageDashboardCard(viewModel: viewModel, contentOpacity: 1, fusing: false, borderOpacity: 1)
+        case .models: ModelsDashboardCard(viewModel: viewModel, contentOpacity: 1, fusing: false, borderOpacity: 1)
+        case .sessions: SessionsDashboardCard(viewModel: viewModel, contentOpacity: 1, fusing: false, borderOpacity: 1)
+        case .controls: EmptyView()
+        }
+    }
+
+    private var dashboardCards: some View {
+        GlassEffectContainer(spacing: 7) {
+            VStack(alignment: .leading, spacing: 9) {
+                if viewModel.preferences.showQuota {
+                    DashboardQuotaCard(model: viewModel)
+                }
+                UsageDashboardCard(viewModel: viewModel, contentOpacity: 1, fusing: false, borderOpacity: 1)
+                HStack(alignment: .top, spacing: 9) {
+                    ModelsDashboardCard(viewModel: viewModel, contentOpacity: 1, fusing: false, borderOpacity: 1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    SessionsDashboardCard(viewModel: viewModel, contentOpacity: 1, fusing: false, borderOpacity: 1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .scaleEffect(lowerCardsFusing ? 0.992 : 1, anchor: .top)
             }
         }
     }
@@ -318,228 +285,38 @@ struct MainDashboardView: View {
         return SlidingGlassTrack(
             theme: theme,
             selection: selection,
-            items: [(false, "终端"), (true, "桌面")],
+            items: [(false, L("终端", "Terminal")), (true, L("桌面", "Desktop"))],
             useSystemFont: true
         )
-        .background(.black.opacity(0.24), in: Capsule())
+        .background(.black.opacity(appearance.usesMacControls ? 0 : 0.24), in: Capsule())
         .overlay(
             Capsule()
-                .strokeBorder(.white.opacity(0.16), lineWidth: 0.65)
+                .strokeBorder(.white.opacity(appearance.usesMacControls ? 0 : 0.16), lineWidth: 0.65)
                 .allowsHitTesting(false)
         )
-        .help("滑动或点按切换 终端 / 桌面 模式")
-        .disabled(viewModel.switchingDesktop || viewModel.showSettings)
-        .opacity(viewModel.switchingDesktop || viewModel.showSettings ? 0.55 : 1)
+        .help(appearance.usesMacControls ? L("点按切换终端和桌面", "Switch between Terminal and Desktop") : L("滑动或点按切换 终端 / 桌面 模式", "Swipe or click to switch modes"))
+        .disabled(viewModel.switchingDesktop)
+        .opacity(viewModel.switchingDesktop ? 0.55 : 1)
     }
 
-    /// Shared GlassEffectContainer holding the tinted merged Settings panel and the circular trigger/× button
-    /// as direct siblings with zero manual Bezier paths or hard stroke overlays.
-    private var settingsGlassDock: some View {
-        GlassEffectContainer(spacing: 10) {
-            VStack(alignment: .trailing, spacing: 14) {
-                if settingsSurfaceVisible {
-                    MergedSettingsSurface(
-                        viewModel: viewModel,
-                        contentVisible: settingsContentVisible,
-                        dismiss: { viewModel.showSettings = false }
-                    )
-                    .background {
-                        if appearance == .liquid {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(reduceTransparency ? theme.espresso : theme.liquidCardTint(increasedContrast: false))
-                        }
-                    }
-                    .glassEffect(.clear.tint(appearance == .liquid ? .black.opacity(0.21) : theme.settingsTint),
-                                 in: .rect(cornerRadius: 20))
-                    .glassEffectID("settings-panel", in: settingsDockNS)
-                    .glassEffectTransition(.matchedGeometry)
-                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { settingsPanelHeight = $0 }
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom))
-                    )
-                }
-
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-                    Button {
-                        viewModel.showSettings.toggle()
-                    } label: {
-                        Image(systemName: showCloseGlyph ? "xmark" : "slider.horizontal.3")
-                            .font(.system(size: showCloseGlyph ? 9.5 : 10.5, weight: showCloseGlyph ? .bold : .semibold))
-                            .foregroundStyle(.white.opacity(0.95))
-                            .shadow(color: .black.opacity(0.45), radius: 1)
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 30, height: 30)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(
-                        showCloseGlyph
-                            ? .clear.tint(theme.settingsTint).interactive()
-                            : .clear.tint(Color.black.opacity(0.30)).interactive(),
-                        in: .circle
-                    )
-                    .glassEffectID("settings-orb", in: settingsDockNS)
-                    .glassEffectTransition(.matchedGeometry)
-                    .scaleEffect(orbScale)
-                    .offset(y: orbOffsetY)
-                    .elasticPull()
-                    .environment(\.colorScheme, .dark)
-                    .accessibilityLabel(showCloseGlyph ? "收起设置" : "设置")
-                    .help(showCloseGlyph ? "收起设置并还原面板（Esc）" : "设置")
-
-                    // Match the trailing power button footprint so it sits calmly outside the glass container.
-                    Color.clear
-                        .frame(width: 30, height: 30)
-                        .allowsHitTesting(false)
-                }
-            }
+    private var settingsButton: some View {
+        Button { viewModel.openSettings?() } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(appearance.usesMacControls ? Color.primary : .white.opacity(0.95))
+                .shadow(color: .black.opacity(appearance.usesMacControls ? 0 : 0.45), radius: 1)
+                .frame(width: 30, height: 30)
+                .contentShape(Circle())
         }
-    }
-
-    private func driveSettingsMorph(opening: Bool, scrollProxy: ScrollViewProxy) {
-        transitionTask?.cancel()
-        if opening {
-            scrollProxy.scrollTo(viewModel.desktopSelected ? "desktop-routes" : "terminal-routes", anchor: .top)
+        .buttonStyle(.plain)
+        .background {
+            if appearance.usesMacControls { MacControlFace(pressed: false) }
         }
-        if reduceMotion {
-            lowerContentVisible = !opening
-            lowerCardsFusing = opening
-            settingsSurfaceVisible = opening
-            settingsContentVisible = opening
-            showCloseGlyph = opening
-            orbOffsetY = 0
-            orbScale = 1
-            routesRecoilScaleY = 1
-            return
-        }
-
-        if viewModel.desktopSelected {
-            transitionTask = Task { @MainActor in
-                if opening {
-                    withAnimation(.spring(duration: 0.26, bounce: 0.14)) {
-                        settingsSurfaceVisible = true
-                        orbOffsetY = -22
-                        orbScale = 1.22
-                    }
-                    try? await Task.sleep(for: .milliseconds(180))
-                    guard !Task.isCancelled, viewModel.showSettings else { return }
-                    withAnimation(.spring(duration: 0.52, bounce: 0.42)) {
-                        orbOffsetY = 0
-                        orbScale = 1.0
-                    }
-                    withAnimation(.spring(duration: 0.24, bounce: 0.26)) {
-                        showCloseGlyph = true
-                    }
-                    withAnimation(.easeOut(duration: 0.20)) {
-                        settingsContentVisible = true
-                    }
-                } else {
-                    withAnimation(.easeOut(duration: 0.12)) {
-                        settingsContentVisible = false
-                    }
-                    withAnimation(.spring(duration: 0.22, bounce: 0.12)) {
-                        orbOffsetY = -20
-                        orbScale = 1.18
-                    }
-                    try? await Task.sleep(for: .milliseconds(150))
-                    guard !Task.isCancelled, !viewModel.showSettings else { return }
-                    withAnimation(.easeOut(duration: 0.18)) {
-                        settingsSurfaceVisible = false
-                    }
-                    withAnimation(.spring(duration: 0.46, bounce: 0.38)) {
-                        orbOffsetY = 0
-                        orbScale = 1.0
-                    }
-                    withAnimation(.spring(duration: 0.20, bounce: 0.22)) {
-                        showCloseGlyph = false
-                    }
-                }
-            }
-            return
-        }
-
-        transitionTask = Task { @MainActor in
-            if opening {
-                // 1. Fade text, charts & card rims out; pull the 3 colored plates together inside GlassEffectContainer.
-                withAnimation(.easeOut(duration: 0.14)) {
-                    lowerContentVisible = false
-                }
-                withAnimation(.spring(duration: 0.34, bounce: 0.14)) {
-                    lowerCardsFusing = true
-                }
-                try? await Task.sleep(for: .milliseconds(120))
-                guard !Task.isCancelled, viewModel.showSettings else { return }
-
-                // Hand off to the settings dock while the button rises into the glass.
-                withAnimation(.spring(duration: 0.28, bounce: 0.12)) {
-                    settingsSurfaceVisible = true
-                    orbOffsetY = -24
-                    orbScale = 1.24
-                }
-                withAnimation(.spring(duration: 0.22, bounce: 0.14)) {
-                    routesRecoilScaleY = 0.986
-                }
-                try? await Task.sleep(for: .milliseconds(195))
-                guard !Task.isCancelled, viewModel.showSettings else { return }
-
-                // Settle at the top of the scroll area without clipping the Routes toolbar.
-                withAnimation(.spring(duration: 0.56, bounce: 0.44)) {
-                    orbOffsetY = 0
-                    orbScale = 1.0
-                }
-                withAnimation(.spring(duration: 0.54, bounce: 0.48)) {
-                    routesRecoilScaleY = 1.0
-                }
-                withAnimation(.spring(duration: 0.24, bounce: 0.26)) {
-                    showCloseGlyph = true
-                }
-                withAnimation(.easeOut(duration: 0.22)) {
-                    settingsContentVisible = true
-                }
-            } else {
-                // 1. Fade Settings content out and lift the × orb back into the panel's fusion zone.
-                withAnimation(.easeOut(duration: 0.12)) {
-                    settingsContentVisible = false
-                }
-                withAnimation(.spring(duration: 0.24, bounce: 0.12)) {
-                    orbOffsetY = -22
-                    orbScale = 1.20
-                }
-                try? await Task.sleep(for: .milliseconds(165))
-                guard !Task.isCancelled, !viewModel.showSettings else { return }
-
-                // 2. Dissolve the unified dock panel back to the 3 lower tinted cards; Routes gives a slight drop bounce.
-                withAnimation(.easeOut(duration: 0.18)) {
-                    settingsSurfaceVisible = false
-                }
-                withAnimation(.spring(duration: 0.44, bounce: 0.20)) {
-                    lowerCardsFusing = false
-                }
-                withAnimation(.spring(duration: 0.50, bounce: 0.40)) {
-                    orbOffsetY = 0
-                    orbScale = 1.0
-                }
-                withAnimation(.spring(duration: 0.20, bounce: 0.10)) {
-                    routesRecoilScaleY = 0.992
-                }
-                withAnimation(.spring(duration: 0.22, bounce: 0.24)) {
-                    showCloseGlyph = false
-                }
-                try? await Task.sleep(for: .milliseconds(150))
-                guard !Task.isCancelled, !viewModel.showSettings else { return }
-
-                // 3. Bring Usage / Models / Sessions content back and settle Routes home elastically.
-                withAnimation(.easeOut(duration: 0.24)) {
-                    lowerContentVisible = true
-                }
-                withAnimation(.spring(duration: 0.48, bounce: 0.44)) {
-                    routesRecoilScaleY = 1.0
-                }
-            }
-        }
+        .glassEffect(appearance.usesMacControls ? .identity : .clear.tint(Color.black.opacity(0.30)).interactive(), in: .circle)
+        .elasticPull()
+        .transformEnvironment(\.colorScheme) { if !appearance.usesMacControls { $0 = .dark } }
+        .accessibilityLabel(L("打开 App 设置", "Open App Settings"))
+        .help(L("打开 App 设置（⌘,）", "Open App Settings (⌘,)"))
     }
 
     private func updateBadge(release: UpdateRelease) -> some View {
@@ -548,7 +325,7 @@ struct MainDashboardView: View {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.mint)
-                Text("已检测到新版本")
+                Text(L("已检测到新版本", "Update available"))
                     .font(FontPalette.sans(size: 11.5, medium: true))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.95))
@@ -560,234 +337,10 @@ struct MainDashboardView: View {
         }
         .buttonStyle(GlassControlButtonStyle(tint: Color.mint.opacity(0.16)))
         .elasticPull(limit: 4)
-        .help("查看更新：\(release.title)")
-        .accessibilityLabel("查看新版 v\(release.version) 的更新说明")
+        .help(L("查看更新：\(release.title)", "View update: \(release.title)"))
+        .accessibilityLabel(L("查看新版 v\(release.version) 的更新说明", "Release notes for v\(release.version)"))
     }
 
-}
-
-private struct MergedSettingsSurface: View {
-    let viewModel: ButlerViewModel
-    let contentVisible: Bool
-    let dismiss: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .center, spacing: 8) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.90))
-                Text("设置")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.98))
-                Text("v\(viewModel.config.shortVersion)")
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.75))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(.white.opacity(0.12), in: Capsule())
-                Spacer()
-                Button(action: dismiss) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 9.5, weight: .semibold))
-                        Text("返回面板")
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .foregroundStyle(.white.opacity(0.92))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                }
-                .buttonStyle(GlassControlButtonStyle(tint: .white.opacity(0.08)))
-                .elasticPull()
-            }
-
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    Image(systemName: "circle.lefthalf.filled")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.68))
-                        .frame(width: 16)
-                    Text("视觉效果")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Spacer()
-                    Picker("视觉效果", selection: Binding(
-                        get: { viewModel.preferences.panelAppearance },
-                        set: { style in
-                            guard style != viewModel.preferences.panelAppearance else { return }
-                            viewModel.preferences.panelAppearance = style
-                            viewModel.savePreferences()
-                        }
-                    )) {
-                        ForEach(PanelAppearance.allCases, id: \.self) { style in
-                            Text(style.title).tag(style)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .controlSize(.regular)
-                    .frame(width: 178)
-                    .tint(ThemePalette.default.terracotta)
-                    .accessibilityHint("同时更改终端和桌面面板的外观")
-                    .help("终端和桌面共用，切换后立即生效")
-                }
-                .padding(.vertical, 6)
-                Divider().overlay(.white.opacity(0.12))
-                infoRow(icon: "textformat", title: "当前字体", value: viewModel.fontProfileSummary)
-                Divider().overlay(.white.opacity(0.12))
-                infoRow(
-                    icon: "terminal",
-                    title: "Claude CLI",
-                    value: viewModel.claudeExecutablePath != nil ? "已检测" : "未找到",
-                    dotColor: viewModel.claudeExecutablePath != nil ? .green : .orange
-                )
-                Divider().overlay(.white.opacity(0.12))
-                infoRow(
-                    icon: "shippingbox",
-                    title: "更新仓库",
-                    value: viewModel.config.update.githubRepository ?? "未配置"
-                )
-                Divider().overlay(.white.opacity(0.12))
-                infoRow(
-                    icon: "internaldrive",
-                    title: "数据与密钥",
-                    value: "Application Support · Keychain"
-                )
-                Divider().overlay(.white.opacity(0.12))
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.68))
-                        .frame(width: 16)
-                    Text("自动检查更新")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Spacer()
-                    Toggle(
-                        "自动检查更新",
-                        isOn: Binding(
-                            get: { viewModel.preferences.autoCheckUpdates },
-                            set: { viewModel.preferences.autoCheckUpdates = $0; viewModel.savePreferences() }
-                        )
-                    )
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .controlSize(.small)
-                }
-                .padding(.vertical, 6.5)
-                .help("仅提示新版本，确认后才下载并安装")
-                Divider().overlay(.white.opacity(0.12))
-                HStack(spacing: 10) {
-                    Image(systemName: "rectangle.stack")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.68))
-                        .frame(width: 16)
-                    Text("更多模型界面")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Spacer()
-                    Picker(
-                        "更多模型界面",
-                        selection: Binding(
-                            get: { viewModel.preferences.modelPickerStyle },
-                            set: { viewModel.preferences.modelPickerStyle = $0; viewModel.savePreferences() }
-                        )
-                    ) {
-                        Text("旧版").tag("legacy")
-                        Text("新版").tag("modern")
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 108)
-                    .tint(ThemePalette.default.terracotta)
-                }
-                .padding(.vertical, 6.5)
-            }
-
-            // Reserved single-line slot so status updates never expand the panel upward over Routes.
-            HStack(spacing: 6) {
-                if let msg = viewModel.updateStatusMessage {
-                    Image(systemName: viewModel.availableUpdate != nil ? "sparkles" : "info.circle")
-                        .font(.system(size: 11))
-                        .foregroundStyle(viewModel.availableUpdate != nil ? Color.green : .white.opacity(0.78))
-                    Text(msg)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.white.opacity(0.88))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(msg)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
-            .animation(.easeOut(duration: 0.18), value: viewModel.updateStatusMessage)
-
-            HStack(spacing: 10) {
-                Button { Task { await viewModel.checkForUpdates(manual: true) } } label: {
-                    HStack(spacing: 6) {
-                        if viewModel.checkingUpdates {
-                            ProgressView().controlSize(.mini)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        Text(viewModel.checkingUpdates ? "检查中…" : "检查更新")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7.5)
-                }
-                .buttonStyle(GlassControlButtonStyle(tint: .white.opacity(0.14)))
-                .elasticPull()
-                .disabled(viewModel.checkingUpdates)
-
-                Button { viewModel.openDataFolder() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "folder")
-                            .font(.system(size: 11, weight: .medium))
-                        Text("打开数据目录")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundStyle(.white.opacity(0.94))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7.5)
-                }
-                .buttonStyle(GlassControlButtonStyle(tint: .black.opacity(0.16)))
-                .elasticPull()
-            }
-        }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 288, alignment: .topLeading)
-        .opacity(contentVisible ? 1 : 0)
-        .scaleEffect(contentVisible ? 1 : 0.985, anchor: .center)
-        .allowsHitTesting(contentVisible)
-        .environment(\.colorScheme, .dark)
-    }
-
-    private func infoRow(icon: String, title: String, value: String, dotColor: Color? = nil) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.68))
-                .frame(width: 16)
-            Text(title)
-                .font(.system(size: 12.5))
-                .foregroundStyle(.white.opacity(0.80))
-            Spacer(minLength: 12)
-            if let dotColor {
-                Circle().fill(dotColor).frame(width: 6, height: 6)
-            }
-            Text(value)
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.96))
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-        .padding(.vertical, 6.5)
-    }
 }
 
 struct RouteGrid<Content: View>: View {
@@ -810,7 +363,7 @@ struct RoutesToolbar<Model: View, Check: View>: View {
     @Namespace private var routeGlassNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var importSeparated = false
-    private let theme = ThemePalette.default
+    @Environment(\.panelPalette) private var theme
 
     var body: some View {
         GlassEffectContainer(spacing: 8) {
@@ -823,10 +376,22 @@ struct RoutesToolbar<Model: View, Check: View>: View {
                     if showsTitle {
                         Image(systemName: "asterisk").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.terracotta)
                         Text("Routes").font(FontPalette.serif(size: 14, display: false, medium: true)).foregroundStyle(theme.primaryText)
-                            .shadow(color: .black.opacity(0.62), radius: 1.6, y: 0.7)
+                            .shadow(color: .black.opacity(theme.macControls ? 0 : 0.62), radius: 1.6, y: 0.7)
+                            .contextMenu {
+                                Button(L("Claude 官方 · 账户与订阅…", "Claude Account & Plan…")) { viewModel.openAccount?() }
+                            }
+                            .help(L("右键查看 Claude 官方账户与订阅", "Right-click for account and subscription"))
                     }
 
-                    RouteAddButton(glassNS: routeGlassNS) { isImporting = true }
+                    if viewModel.preferences.panelAppearance.usesMacControls {
+                        Button { isImporting = true } label: {
+                            Image(systemName: "plus").frame(width: 26, height: 24)
+                        }
+                        .modifier(RouteToolbarButton())
+                        .accessibilityLabel(L("导入线路", "Import route"))
+                    } else {
+                        RouteAddButton(glassNS: routeGlassNS) { isImporting = true }
+                    }
                     Spacer()
 
                     model()
@@ -850,7 +415,7 @@ struct RoutesToolbar<Model: View, Check: View>: View {
 struct RouteCheckButton: View {
     let viewModel: ButlerViewModel
     let usableCount: Int
-    private let theme = ThemePalette.default
+    @Environment(\.panelPalette) private var theme
 
     var body: some View {
         Button { Task { await viewModel.reloadRoutes(force: true) } } label: {
@@ -859,15 +424,14 @@ struct RouteCheckButton: View {
             HStack(spacing: 4) {
                 Image(systemName: viewModel.verifyingRoutes ? "arrow.trianglehead.2.clockwise" : "checkmark.shield")
                     .font(.system(size: 10, weight: .semibold))
-                Text(viewModel.verifyingRoutes ? "校验中…" : (viewModel.isOffline ? "离线" : (hasExclusions ? "可用 · \(usableCount)/\(total)" : "校验")))
+                Text(viewModel.verifyingRoutes ? L("校验中…", "Checking…") : (viewModel.isOffline ? L("离线", "Offline") : (hasExclusions ? L("可用 · \(usableCount)/\(total)", "Ready · \(usableCount)/\(total)") : L("校验", "Check"))))
                     .font(FontPalette.sans(size: 12)).monospacedDigit().contentTransition(.numericText())
             }
             .foregroundStyle(theme.primaryText)
-            .shadow(color: .black.opacity(0.40), radius: 1.4, y: 0.5)
+            .shadow(color: .black.opacity(theme.macControls ? 0 : 0.40), radius: 1.4, y: 0.5)
             .padding(.horizontal, 9).padding(.vertical, 3.5)
         }
-        .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule)
-        .environment(\.colorScheme, .dark)
+        .modifier(RouteToolbarButton())
         .elasticPull()
         .disabled(viewModel.verifyingRoutes)
     }
@@ -881,7 +445,7 @@ private struct RoutesDashboardCard: View {
     @State private var isImporting = false
     @State private var checkedCLI = false
 
-    private let theme = ThemePalette.default
+    @Environment(\.panelPalette) private var theme
 
     private var discoveredModels: [String] {
         var set = Set<String>()
@@ -928,11 +492,10 @@ private struct RoutesDashboardCard: View {
                         Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(theme.secondaryText)
                     }
                     .foregroundStyle(theme.primaryText)
-                    .shadow(color: .black.opacity(0.40), radius: 1.4, y: 0.5)
+                    .shadow(color: .black.opacity(theme.macControls ? 0 : 0.40), radius: 1.4, y: 0.5)
                     .padding(.horizontal, 10).padding(.vertical, 3.5).frame(width: 152)
                 }
-                .buttonStyle(.glass(.clear)).buttonBorderShape(.capsule)
-                .environment(\.colorScheme, .dark)
+                .modifier(RouteToolbarButton())
                 .elasticPull()
                 .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
                     ModelPickerPopover(
@@ -946,7 +509,7 @@ private struct RoutesDashboardCard: View {
                         onChanged: { viewModel.savePreferences() }
                     )
                 }
-                .help("选择 Claude 模型与 1M 上下文窗口")
+                .help(L("选择 Claude 模型与 1M 上下文窗口", "Choose Claude model and 1M context"))
             } check: {
                 RouteCheckButton(viewModel: viewModel, usableCount: usableCount)
                     .rightClickAction {
@@ -958,19 +521,20 @@ private struct RoutesDashboardCard: View {
                             enable1M: viewModel.preferences.enable1M
                         ))
                     }
-                    .help("左键刷新校验 · 右键展开风控报告")
+                    .help(L("左键刷新校验 · 右键展开风控报告", "Click to check routes. Right-click for the safety report."))
             }
 
             if viewModel.routes.isEmpty {
                 if !isImporting {
                     emptyOnboarding
-                        .shadow(color: .black.opacity(0.48), radius: 1.3, y: 0.5)
+                        .shadow(color: .black.opacity(theme.macControls ? 0 : 0.48), radius: 1.3, y: 0.5)
                 }
             } else {
                 RouteGrid {
                     ForEach(Array(viewModel.routes.enumerated()), id: \.element.id) { idx, route in
                         let shownModel = ModelCatalog.formatDisplayName(viewModel.activeModelOverride ?? route.model)
                         RouteTileButton(
+                            owner: viewModel,
                             theme: theme,
                             route: route,
                             modelLabel: shownModel,
@@ -994,7 +558,7 @@ private struct RoutesDashboardCard: View {
                     }
                 }
                 if usableCount == 0 {
-                    Text("当前全部线路已暂停，请点击右上角「校验」刷新，或切换模型 / 关闭 1M。")
+                    Text(L("当前全部线路已暂停，请点击右上角「校验」刷新，或切换模型 / 关闭 1M。", "All routes paused. Check routes, change models or disable 1M."))
                         .font(FontPalette.sans(size: 11.5, medium: true)).foregroundStyle(theme.terracotta)
                 }
             }
@@ -1011,26 +575,26 @@ private struct RoutesDashboardCard: View {
             if !viewModel.fetchedRoutes || viewModel.verifyingRoutes {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("正在逐一校验线路及模型兼容性…")
+                    Text(L("正在逐一校验线路及模型兼容性…", "Checking routes and models…"))
                         .font(FontPalette.sans(size: 12.5)).foregroundStyle(theme.secondaryText)
                 }
             } else {
                 let missingCLI = viewModel.claudeExecutablePath == nil
-                Text(missingCLI ? "先安装 Claude Code，再接入线路" : "Claude Code 已就绪，导入第一条线路")
+                Text(missingCLI ? L("先安装 Claude Code，再接入线路", "Install Claude Code to start") : L("Claude Code 已就绪，导入第一条线路", "Claude Code is ready"))
                     .font(FontPalette.serif(size: 15, display: false, medium: true))
                     .foregroundStyle(theme.primaryText)
                 if missingCLI {
-                    Text("未找到 claude 命令。请按官方说明安装，完成后点击「重新检测」。")
+                    Text(L("未找到 claude 命令。请按官方说明安装，完成后点击「重新检测」。", "Install the claude command, then click Check Again."))
                         .font(FontPalette.sans(size: 12))
                         .foregroundStyle(theme.primaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
                         Button {
-                            if let url = URL(string: "https://code.claude.com/docs/zh-CN/setup") {
+                            if let url = URL(string: L("https://code.claude.com/docs/zh-CN/setup", "https://code.claude.com/docs/en/setup")) {
                                 NSWorkspace.shared.open(url)
                             }
                         } label: {
-                            Label("查看官方安装指南", systemImage: "arrow.up.right.square")
+                            Label(L("查看官方安装指南", "Installation guide"), systemImage: "arrow.up.right.square")
                                 .padding(.horizontal, 12).padding(.vertical, 6)
                         }
                         .buttonStyle(ButlerGlassActionStyle(highlight: true))
@@ -1038,7 +602,7 @@ private struct RoutesDashboardCard: View {
                             viewModel.claudeExecutablePath = ClaudeLauncher.findExecutable()
                             checkedCLI = true
                         } label: {
-                            Label("重新检测", systemImage: "arrow.clockwise")
+                            Label(L("重新检测", "Check Again"), systemImage: "arrow.clockwise")
                                 .padding(.horizontal, 12).padding(.vertical, 6)
                         }
                         .buttonStyle(ButlerGlassActionStyle(highlight: false))
@@ -1046,17 +610,17 @@ private struct RoutesDashboardCard: View {
                     .font(FontPalette.sans(size: 12, medium: true))
                     .foregroundStyle(theme.primaryText)
                     if checkedCLI {
-                        Text("仍未找到。请在终端运行 claude --version 确认安装，或先导入线路。")
+                        Text(L("仍未找到。请在终端运行 claude --version 确认安装，或先导入线路。", "Still missing. Run claude --version in Terminal or import a route."))
                             .font(.caption).foregroundStyle(theme.primaryText)
                     }
                     Divider()
                 }
-                Text("粘贴服务商提供的接口地址与 API Key，支持 JSON、export 或 curl。密钥存入本机钥匙串。")
+                Text(L("粘贴服务商提供的接口地址与 API Key，支持 JSON、export 或 curl。密钥存入本机钥匙串。", "Paste your endpoint and API key as JSON, export or curl. Keys stay in Keychain."))
                     .font(FontPalette.sans(size: 12))
                     .foregroundStyle(theme.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 Button { isImporting = true } label: {
-                    Label(missingCLI ? "先导入线路" : "导入第一条线路", systemImage: "plus")
+                    Label(missingCLI ? L("先导入线路", "Import anyway") : L("导入第一条线路", "Import first route"), systemImage: "plus")
                         .font(FontPalette.sans(size: 12, medium: true))
                         .foregroundStyle(theme.primaryText)
                         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -1070,7 +634,10 @@ private struct RoutesDashboardCard: View {
 }
 
 private struct UsageDashboardCard: View {
-    private enum Metric: String { case calls, tokens }
+    private enum Metric: String { case calls, tokens, cost }
+    @State private var editingRates = false
+    @State private var activitySaveFailed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let viewModel: ButlerViewModel
     let contentOpacity: Double
     let fusing: Bool
@@ -1078,73 +645,134 @@ private struct UsageDashboardCard: View {
     @State private var metric: Metric = .calls
     @State private var daysShown = 30
     @State private var hoveredDetail: String?
-    private let theme = ThemePalette.default
+    @Environment(\.panelPalette) private var theme
 
     var body: some View {
         let titleFont = FontPalette.sans(size: 12)
-        let heroFont = FontPalette.serif(size: 23, display: true)
+        let heroFont = theme.appearance == .graphite ? FontPalette.mono(size: 22) : FontPalette.serif(size: 23, display: true)
         let monoFont = FontPalette.mono(size: 11.5)
 
         Group {
             if let usage = viewModel.claudeUsage {
                 let slice = Array(usage.days.suffix(daysShown))
+                let pricing = viewModel.preferences.pricing
+                let estimate = pricing.estimate(slice)
                 let periodCalls = slice.reduce(0) { $0 + $1.totals.calls }
                 let periodTokens = slice.reduce(0) { $0 + $1.totals.tokens }
 
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(alignment: .top, spacing: 10) {
                         HStack(spacing: 24) {
-                            metricButton(.calls, title: "近 \(daysShown) 天调用", value: periodCalls.formatted(), titleFont: titleFont, heroFont: heroFont)
-                            metricButton(.tokens, title: "Token 消耗", value: compactCount(periodTokens), titleFont: titleFont, heroFont: heroFont)
+                            metricButton(.calls, title: L("近 \(daysShown) 天调用", "Calls · \(daysShown) days"), value: periodCalls.formatted(), titleFont: titleFont, heroFont: heroFont)
+                            metricButton(.tokens, title: L("Token 消耗", "Tokens"), value: compactCount(periodTokens), titleFont: titleFont, heroFont: heroFont)
+                            metricButton(.cost, title: L("预估费用", "Est. cost"),
+                                         value: estimate.map(pricing.money) ?? L("价格管理 ↗", "Pricing ↗"),
+                                         titleFont: titleFont, heroFont: estimate == nil ? FontPalette.sans(size: 13, medium: true) : heroFont,
+                                         needsRates: estimate == nil)
+                                .help(L("全部线路 · 点击查看趋势，再次点击编辑单价", "All routes · Click for trend, click again to edit rates"))
+                                .contextMenu {
+                                    Button(L("价格管理…", "Manage pricing…")) { editingRates = true }
+                                }
                         }
                         Spacer(minLength: 6)
-                        VStack(alignment: .trailing, spacing: 4) {
-                            SlidingGlassTrack(theme: theme, selection: $daysShown, items: [(7, "7天"), (30, "30天")])
+                        HStack(spacing: 7) {
+                            SlidingGlassTrack(theme: theme, selection: $daysShown, items: [(7, L("7天", "7d")), (30, L("30天", "30d"))])
+                            activityToggle
+                        }
+                        .overlay(alignment: .bottomTrailing) {
                             if let hoveredDetail {
-                                Text(hoveredDetail).font(monoFont).foregroundStyle(theme.secondaryText).monospacedDigit().lineLimit(1)
+                                Text(hoveredDetail).font(monoFont).foregroundStyle(theme.secondaryText)
+                                    .monospacedDigit().fixedSize().offset(y: 17).allowsHitTesting(false)
                             }
                         }
                     }
 
                     DailyUsageChart(
-                        title: metric == .calls ? "每天调用次数" : "每天 Token 用量",
+                        title: metric == .cost ? L("每日预估费用", "Daily estimated cost") : metric == .calls ? L("每天调用次数", "Daily calls") : L("每天 Token 用量", "Daily tokens"),
                         days: slice.map { day in
-                            if metric == .calls {
-                                return .init(date: day.date, value: day.totals.calls == 0 ? nil : Double(day.totals.calls), label: "\(day.totals.calls.formatted()) 次 · \(compactCount(day.totals.tokens))")
+                            if metric == .cost {
+                                let value = pricing.estimate([day])
+                                return .init(date: day.date, value: value, label: value.map(pricing.money) ?? "—")
                             }
-                            return .init(date: day.date, value: day.totals.tokens == 0 ? nil : Double(day.totals.tokens), label: "\(compactCount(day.totals.tokens)) · \(day.totals.calls.formatted()) 次")
+                            if metric == .calls {
+                                return .init(date: day.date, value: day.totals.calls == 0 ? nil : Double(day.totals.calls), label: L("\(day.totals.calls.formatted()) 次 · \(compactCount(day.totals.tokens))", "\(day.totals.calls.formatted()) calls · \(compactCount(day.totals.tokens))"))
+                            }
+                            return .init(date: day.date, value: day.totals.tokens == 0 ? nil : Double(day.totals.tokens), label: L("\(compactCount(day.totals.tokens)) · \(day.totals.calls.formatted()) 次", "\(compactCount(day.totals.tokens)) · \(day.totals.calls.formatted()) calls"))
                         },
-                        emptyMessage: "这段时间没有调用记录。",
+                        emptyMessage: L("这段时间没有调用记录。", "No calls in this period."),
                         wholeNumbers: metric == .calls,
                         plotHeight: 82,
                         barColor: theme.terracotta,
                         visualStyle: .init(axisFont: monoFont, labelColor: theme.secondaryText, gridColor: theme.subtleRule, ruleColor: theme.terracotta.opacity(0.65)),
                         onSelectDetail: { hoveredDetail = $0 },
-                        axisLabel: { value in metric == .calls ? value.formatted(.number.precision(.fractionLength(0))) : compactCount(Int(value.rounded())) }
+                        axisLabel: { value in metric == .cost ? pricing.money(value) : metric == .calls ? value.formatted(.number.precision(.fractionLength(0))) : compactCount(Int(value.rounded())) }
                     )
                     .id(metric)
+                    .onChange(of: daysShown) {
+                        hoveredDetail = nil
+                        if metric == .cost && estimate == nil { metric = .calls }
+                    }
                 }
+                // Only the trend determines the card's layout, including during a switch.
+                .opacity(viewModel.preferences.showActivity ? 0 : 1)
+                .allowsHitTesting(!viewModel.preferences.showActivity)
+                .accessibilityHidden(viewModel.preferences.showActivity)
+                .overlay(alignment: .top) {
+                    if viewModel.preferences.showActivity {
+                        ActivityHeatmap(days: usage.activity) { activityToggle }
+                            .transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: viewModel.preferences.showActivity)
                 .opacity(contentOpacity)
             } else {
-                Label(viewModel.usageReadFinished ? "未找到本机用量日志" : "正在读取本机用量…", systemImage: "chart.bar.xaxis")
+                Label(viewModel.usageReadFinished ? L("未找到本机用量日志", "No local logs") : L("正在读取本机用量…", "Reading usage…"), systemImage: "chart.bar.xaxis")
                     .font(FontPalette.sans(size: 13))
                     .foregroundStyle(theme.secondaryText)
                     .opacity(contentOpacity)
             }
         }
-        .shadow(color: .black.opacity(0.50), radius: 1.3, y: 0.55)
+        .shadow(color: .black.opacity(theme.macControls ? 0 : 0.50), radius: 1.3, y: 0.55)
         .butlerCrystalCard(theme, tint: theme.trendTint, fusing: fusing, borderOpacity: borderOpacity)
+        .alert(L("未能保存图表选择", "Could not save chart selection"), isPresented: $activitySaveFailed) {
+            Button(L("好", "OK"), role: .cancel) {}
+        }
+        .sheet(isPresented: $editingRates) { UsagePricingSheet(owner: viewModel) }
+        .onChange(of: viewModel.preferences.pricing) {
+            hoveredDetail = nil
+            if let usage = viewModel.claudeUsage {
+                metric = viewModel.preferences.pricing.estimate(Array(usage.days.suffix(daysShown))) == nil ? .calls : .cost
+            }
+        }
     }
 
-    private func metricButton(_ target: Metric, title: String, value: String, titleFont: Font, heroFont: Font) -> some View {
+    private var activityToggle: some View {
+        let active = viewModel.preferences.showActivity
+        let title = active ? L("返回趋势图", "Back to trends") : L("活跃日历 · 近 8 周", "Activity · 8 weeks")
+        return Button {
+            hoveredDetail = nil
+            do { try viewModel.setActivity(!active) }
+            catch { activitySaveFailed = true }
+        } label: {
+            Image(systemName: active ? "chart.bar.fill" : "calendar")
+                .font(.system(size: 13, weight: .medium)).foregroundStyle(theme.primaryText)
+                .frame(width: 28, height: 24).contentShape(Rectangle())
+        }.buttonStyle(ButlerGlassActionStyle()).help(title).accessibilityLabel(title)
+    }
+
+    private func metricButton(_ target: Metric, title: String, value: String, titleFont: Font, heroFont: Font, needsRates: Bool = false) -> some View {
         let active = metric == target
-        return Button { withAnimation(.snappy(duration: 0.22)) { metric = target } } label: {
+        return Button {
+            if target == .cost && (active || needsRates) { editingRates = true; return }
+            hoveredDetail = nil
+            withAnimation(.snappy(duration: 0.22)) { metric = target }
+        } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(title).font(titleFont).foregroundStyle(active ? theme.primaryText : theme.secondaryText)
                     if active { Circle().fill(theme.terracotta).frame(width: 4, height: 4) }
                 }
-                Text(value).font(heroFont).monospacedDigit().contentTransition(.numericText())
+                Text(value).font(heroFont).lineLimit(1).minimumScaleFactor(0.7).monospacedDigit().contentTransition(.numericText())
                     .animation(.snappy(duration: 0.30), value: value).foregroundStyle(theme.primaryText)
             }
             .contentShape(Rectangle())
@@ -1158,7 +786,7 @@ private struct ModelsDashboardCard: View {
     let contentOpacity: Double
     let fusing: Bool
     let borderOpacity: Double
-    private let theme = ThemePalette.default
+    @Environment(\.panelPalette) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1171,19 +799,19 @@ private struct ModelsDashboardCard: View {
                             Text(ModelCatalog.formatDisplayName(row.key))
                                 .font(FontPalette.serif(size: 13, display: false, medium: false)).lineLimit(1)
                             Spacer()
-                            Text("\(row.value.calls.formatted()) 次")
+                            Text(L("\(row.value.calls.formatted()) 次", "\(row.value.calls.formatted()) calls"))
                                 .font(FontPalette.mono(size: 11.5)).foregroundStyle(theme.secondaryText).monospacedDigit()
                         }
                         .help("\(row.key) · \(compactCount(row.value.tokens)) Token")
                     }
                 }
             } else {
-                Text(viewModel.usageReadFinished ? "暂无模型记录" : "正在统计…")
+                Text(viewModel.usageReadFinished ? L("暂无模型记录", "No model history") : L("正在统计…", "Counting…"))
                     .font(FontPalette.sans(size: 13)).foregroundStyle(theme.secondaryText)
             }
         }
         .opacity(contentOpacity)
-        .shadow(color: .black.opacity(0.50), radius: 1.3, y: 0.55)
+        .shadow(color: .black.opacity(theme.macControls ? 0 : 0.50), radius: 1.3, y: 0.55)
         .butlerCrystalCard(theme, tint: theme.modelsTint, fillHeight: true, fusing: fusing, borderOpacity: borderOpacity)
     }
 }
@@ -1197,7 +825,7 @@ private struct SessionsDashboardCard: View {
     @State private var labelDraft = ""
     @State private var hoveredID: String?
     @State private var openingID: String?
-    private let theme = ThemePalette.default
+    @Environment(\.panelPalette) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -1207,7 +835,7 @@ private struct SessionsDashboardCard: View {
                 if viewModel.sessionsLoading { ProgressView().controlSize(.small) }
             }
             if viewModel.sessions.isEmpty {
-                Text(viewModel.sessionsLoading ? "正在检查 Claude Code…" : "当前没有运行中的会话。")
+                Text(viewModel.sessionsLoading ? L("正在检查 Claude Code…", "Checking Claude Code…") : L("当前没有运行中的会话。", "No active sessions."))
                     .font(FontPalette.sans(size: 13)).foregroundStyle(theme.secondaryText)
             } else if viewModel.sessions.count > 3 {
                 ScrollView { listView }.frame(maxHeight: 130).scrollIndicators(.hidden)
@@ -1219,15 +847,15 @@ private struct SessionsDashboardCard: View {
             }
         }
         .opacity(contentOpacity)
-        .shadow(color: .black.opacity(0.50), radius: 1.3, y: 0.55)
+        .shadow(color: .black.opacity(theme.macControls ? 0 : 0.50), radius: 1.3, y: 0.55)
         .butlerCrystalCard(theme, tint: theme.sessionsTint, fillHeight: true, fusing: fusing, borderOpacity: borderOpacity)
-        .alert("给标签页起个名字", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            TextField("例如：论文、后端、调试", text: $labelDraft)
-            Button("保存") {
+        .alert(L("给标签页起个名字", "Name this tab"), isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+            TextField(L("例如：论文、后端、调试", "e.g. Writing, Backend, Debug"), text: $labelDraft)
+            Button(L("保存", "Save")) {
                 if let editing { viewModel.setSessionLabel(labelDraft, for: editing.id) }
                 editing = nil
             }
-            Button("取消", role: .cancel) { editing = nil }
+            Button(L("取消", "Cancel"), role: .cancel) { editing = nil }
         }
     }
 
@@ -1258,7 +886,7 @@ private struct SessionsDashboardCard: View {
                         openingID = session.id
                         Task { await viewModel.focusSession(session); openingID = nil }
                     } label: {
-                        Label("切换", systemImage: "arrow.up.forward").labelStyle(.titleAndIcon)
+                        Label(L("切换", "Switch"), systemImage: "arrow.up.forward").labelStyle(.titleAndIcon)
                             .font(FontPalette.sans(size: 12)).foregroundStyle(theme.primaryText)
                             .padding(.horizontal, 10).padding(.vertical, 3.5)
                     }
@@ -1281,43 +909,67 @@ private struct SessionsDashboardCard: View {
     }
 }
 
+// The inactive panel stays mounted behind the workspace. Only the visible
+// host should present an update or respond to the sheet's dismissal.
+struct UpdatePresentation: ViewModifier {
+    let model: ButlerViewModel
+    let inWorkspace: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Binding(
+            get: { model.workspaceVisible == inWorkspace && model.showUpdateSheet },
+            set: { if model.workspaceVisible == inWorkspace { model.showUpdateSheet = $0 } }
+        )) {
+            if let release = model.availableUpdate {
+                UpdateDetailsSheet(release: release, viewModel: model)
+                    .panelTheme(model.preferences.panelAppearance, system: scheme)
+                    .interactiveDismissDisabled(model.installProgress != nil)
+            }
+        }
+    }
+}
+
 private struct UpdateDetailsSheet: View {
     let release: UpdateRelease
     let viewModel: ButlerViewModel
-    private let ink = Color(red: 0.078, green: 0.078, blue: 0.075)
-    private let canvas = Color(red: 0.961, green: 0.953, blue: 0.933)
+    @Environment(\.panelAppearance) private var detailStyle
+    @Environment(\.colorScheme) private var detailScheme
+    private var colors: DetailPalette { DetailPalette(detailStyle, detailScheme) }
+    private var ink: Color { !detailStyle.usesMacControls ? Color(red: 0.078, green: 0.078, blue: 0.075) : colors.ink }
+    private var canvas: Color { !detailStyle.usesMacControls ? Color(red: 0.961, green: 0.953, blue: 0.933) : colors.canvas }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Circle().fill(Color.green).frame(width: 8, height: 8)
-                Text("发现新版本 v\(release.version)")
+                Text(L("发现新版本 v\(release.version)", "Version \(release.version) available"))
                     .font(FontPalette.serif(size: 18, display: true, medium: true)).foregroundStyle(ink)
                 Spacer()
-                Button("稍后") { viewModel.showUpdateSheet = false }.buttonStyle(.plain).disabled(viewModel.installProgress != nil)
+                Button(L("稍后", "Later")) { viewModel.showUpdateSheet = false }.buttonStyle(.plain).disabled(viewModel.installProgress != nil)
             }
-            Text("当前版本 v\(viewModel.config.shortVersion) · 来源：GitHub Releases")
+            Text(L("当前版本 v\(viewModel.config.shortVersion) · 来源：GitHub Releases", "Installed v\(viewModel.config.shortVersion) · GitHub Releases"))
                 .font(FontPalette.mono(size: 11)).foregroundStyle(ink.opacity(0.58))
             ScrollView {
-                Text(release.releaseNotes.isEmpty ? "此版本暂无更新说明。" : release.releaseNotes)
+                Text(release.releaseNotes.isEmpty ? L("此版本暂无更新说明。", "No release notes available.") : release.releaseNotes)
                     .font(FontPalette.sans(size: 12.5)).foregroundStyle(ink.opacity(0.86))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(height: 180)
             .padding(10)
-            .background(Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .background(detailStyle.usesMacControls ? colors.card : Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
             if let error = viewModel.installError {
                 Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
-                Button("改用浏览器下载") { viewModel.openReleaseDownload() }
+                Button(L("改用浏览器下载", "Download in browser")) { viewModel.openReleaseDownload() }
             }
             HStack {
-                Button("跳过此版本") { viewModel.skipAvailableUpdate() }
+                Button(L("跳过此版本", "Skip version")) { viewModel.skipAvailableUpdate() }
                     .font(FontPalette.sans(size: 12)).foregroundStyle(ink.opacity(0.66)).buttonStyle(.plain)
                 Spacer()
                 Button { Task { await viewModel.installUpdate(confirmed: release) } } label: {
-                    Text(viewModel.installProgress ?? "下载更新并重启管家")
-                        .font(FontPalette.sans(size: 12, medium: true)).foregroundStyle(.white)
+                    Text(viewModel.installProgress ?? L("下载更新并重启管家", "Install and restart"))
+                        .font(FontPalette.sans(size: 12, medium: true)).foregroundStyle(colors.inverse)
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .background(ink, in: Capsule())
                 }
@@ -1325,6 +977,33 @@ private struct UpdateDetailsSheet: View {
             }
             .disabled(viewModel.installProgress != nil)
         }
-        .padding(18).frame(width: 400).background(canvas).environment(\.colorScheme, .light)
+        .padding(18).frame(width: 400).background(canvas).environment(\.colorScheme, colors.scheme)
+    }
+}
+
+struct RouteToolbarButton: ViewModifier {
+    @Environment(\.panelAppearance) private var appearance
+
+    func body(content: Content) -> some View {
+        if appearance.usesMacControls {
+            content.buttonStyle(ButlerGlassActionStyle())
+        } else {
+            content.buttonStyle(.glass(.clear)).buttonBorderShape(.capsule)
+                .environment(\.colorScheme, .dark)
+        }
+    }
+}
+
+private struct PanelIconButton: ViewModifier {
+    @Environment(\.panelAppearance) private var appearance
+
+    func body(content: Content) -> some View {
+        if appearance.usesMacControls {
+            content.buttonStyle(ButlerGlassActionStyle())
+        } else {
+            content.buttonStyle(GlassControlButtonStyle(tint: Color.black.opacity(0.30)))
+                .elasticPull()
+                .environment(\.colorScheme, .dark)
+        }
     }
 }

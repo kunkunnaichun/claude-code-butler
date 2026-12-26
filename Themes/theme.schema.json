@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "name",
+    "author",
+    "base",
+    "tint",
+    "accent",
+    "strength",
+    "radius",
+    "border",
+    "texture"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^[^/\\\\:<>\\x00-\\x1F\\x7F]*$",
+      "minLength": 1,
+      "allOf": [
+        {
+          "pattern": "^(?![.\\s])(?!.*\\s$)"
+        }
+      ]
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^[^/\\\\:<>\\x00-\\x1F\\x7F]*$"
+    },
+    "base": {
+      "enum": [
+        "liquid",
+        "classic",
+        "aqua",
+        "platinum",
+        "paper",
+        "graphite",
+        "sequoia"
+      ]
+    },
+    "tint": {
+      "type": "string",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "accent": {
+      "type": "string",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "strength": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 80
+    },
+    "radius": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 24
+    },
+    "border": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "texture": {
+      "enum": [
+        "plain",
+        "linen",
+        "dots",
+        "stripes"
+      ]
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal",
+        "desktop",
+        "paired",
+        "gap",
+        "native"
+      ],
+      "properties": {
+        "terminal": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "routes",
+              "quota",
+              "usage",
+              "models",
+              "sessions"
+            ]
+          },
+          "contains": {
+            "not": {
+              "const": "quota"
+            }
+          }
+        },
+        "desktop": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "routes",
+              "controls",
+              "quota"
+            ]
+          },
+          "contains": {
+            "const": "controls"
+          }
+        },
+        "paired": {
+          "type": "boolean"
+        },
+        "gap": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 16
+        },
+        "native": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "schemaVersion": {
+        "const": 2
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "layout"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "layout"
+      ]
+    }
+  }
+}

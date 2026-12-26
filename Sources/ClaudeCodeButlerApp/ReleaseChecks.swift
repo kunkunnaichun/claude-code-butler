@@ -4,6 +4,9 @@ import ButlerCore
 enum ReleaseChecks {
     @MainActor static func run(_ args: [String]) throws -> Bool {
         switch args.dropFirst().first {
+        case "--record-quota":
+            let input = FileHandle.standardInput.readDataToEndOfFile()
+            try QuotaSnapshot.record(input, paths: StoragePaths())
         case "--check-first-run":
             let fm = FileManager.default
             let home = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

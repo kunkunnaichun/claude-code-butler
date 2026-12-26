@@ -26,6 +26,7 @@ public struct RouteHealth: Codable, Sendable, Equatable {
     public var modelErrors: [String: String]
     public var supports1M: Bool
     public var reason1M: String
+    public var check: RouteCheck?
 
     public init(
         name: String,
@@ -60,6 +61,13 @@ public struct RouteBan: Codable, Sendable, Equatable {
     }
 }
 
+/// Most recent model list request. No latency is reported without an HTTP response.
+public struct RouteCheck: Codable, Sendable, Equatable {
+    public let date: Date
+    public let milliseconds: Int?
+    public let reason: String
+}
+
 /// Public route metadata safe to persist in JSON (never contains raw API keys).
 public struct RouteEntry: Codable, Sendable, Equatable, Identifiable {
     public let id: String
@@ -77,6 +85,7 @@ public struct RouteEntry: Codable, Sendable, Equatable, Identifiable {
     public var modelErrors: [String: String]
     public var supports1M: Bool
     public var reason1M: String
+    public var check: RouteCheck?
 
     public init(
         id: String,
@@ -116,6 +125,7 @@ public struct RouteEntry: Codable, Sendable, Equatable, Identifiable {
         copy.modelErrors = health.modelErrors
         copy.supports1M = health.supports1M
         copy.reason1M = health.reason1M
+        copy.check = health.check
         return copy
     }
 }
@@ -169,7 +179,10 @@ public struct RemovedRoute: Codable, Sendable, Equatable, Identifiable {
     public let host: String
     public let reason: String
 
-    public init(id: String, name: String, host: String, reason: String) {
+    public var check: RouteCheck?
+
+    public init(id: String, name: String, host: String, reason: String, check: RouteCheck? = nil) {
+        self.check = check
         self.id = id
         self.name = name
         self.host = host

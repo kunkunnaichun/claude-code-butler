@@ -15,10 +15,10 @@ public enum FontPalette {
         public var summary: String {
             if usesLocalAnthropicFonts {
                 return registeredFromClaudeApp
-                    ? "Claude 桌面端字体 + 苹方"
-                    : "本地 Anthropic 字体 + 苹方"
+                    ? L("Claude 桌面端字体 + 苹方", "Claude Desktop + PingFang")
+                    : L("本地 Anthropic 字体 + 苹方", "Local Anthropic + PingFang")
             }
-            return "macOS 系统推荐字体 + 苹方"
+            return L("macOS 系统推荐字体 + 苹方", "macOS system + PingFang")
         }
     }
 

@@ -23,11 +23,11 @@ public struct PreparedUpgrade: Sendable {
 
     func exchangeAndLaunch(_ launch: (URL) throws -> Void) throws {
         let lock = open(target.deletingLastPathComponent().path, O_RDONLY | O_CLOEXEC)
-        guard lock >= 0 else { discard(); throw UpgradeFailure("无法访问安装目录") }
+        guard lock >= 0 else { discard(); throw UpgradeFailure(L("无法访问安装目录", "Cannot access the installation folder.")) }
         defer { close(lock) }
         guard flock(lock, LOCK_EX | LOCK_NB) == 0 else {
             discard()
-            throw UpgradeFailure("正在安装其他更新，请稍后重试")
+            throw UpgradeFailure(L("正在安装其他更新，请稍后重试", "Another update is running. Try again later."))
         }
         func swap() -> Bool {
             renameatx_np(AT_FDCWD, target.path, AT_FDCWD, candidate.path, UInt32(RENAME_SWAP)) == 0
@@ -35,14 +35,14 @@ public struct PreparedUpgrade: Sendable {
         guard AppUpdater.matches(target, version: currentVersion),
               AppUpdater.matches(candidate, version: version), swap() else {
             discard()
-            throw UpgradeFailure("应用已变化或目录不可写，请检查安装位置")
+            throw UpgradeFailure(L("应用已变化或目录不可写，请检查安装位置", "App changed or folder is read-only. Check installation location."))
         }
         do {
             try launch(target)
         } catch {
-            guard swap() else { throw UpgradeFailure("恢复失败，旧版保存在 " + candidate.path) }
+            guard swap() else { throw UpgradeFailure(L("恢复失败，旧版保存在 ", "Recovery failed. Previous version saved at ") + candidate.path) }
             discard()
-            throw UpgradeFailure("新版未能启动，已恢复旧版")
+            throw UpgradeFailure(L("新版未能启动，已恢复旧版", "Could not start the update. Previous version restored."))
         }
         discard()
     }
@@ -66,7 +66,7 @@ public struct PreparedUpgrade: Sendable {
               Darwin.read(fd.fd, &bytes, 256) == ready.count,
               bytes.prefix(ready.count).elementsEqual(ready), child.isRunning else {
             if child.isRunning { child.terminate() }
-            throw UpgradeFailure("启动确认超时")
+            throw UpgradeFailure(L("启动确认超时", "Launch confirmation timed out."))
         }
     }
 }
@@ -102,7 +102,7 @@ public enum AppUpdater {
         guard version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil,
               let next = SemanticVersion(parsing: version), next.description == version,
               let previous = SemanticVersion(parsing: current), next > previous else {
-            throw UpgradeFailure("版本号无效或不是更新版本")
+            throw UpgradeFailure(L("版本号无效或不是更新版本", "Version invalid or already installed."))
         }
         return "ClaudeCodeButler-\(version)-arm64.zip"
     }
@@ -113,13 +113,13 @@ public enum AppUpdater {
         let name = try assetName(version, current: current)
         guard let repo = config.githubRepository, let key = config.ed25519PublicKeyBase64,
               matches(target, version: current), !target.path.contains("/AppTranslocation/") else {
-            throw UpgradeFailure("请将应用移到可写的本地目录后重试")
+            throw UpgradeFailure(L("请将应用移到可写的本地目录后重试", "Move the app to a writable local folder."))
         }
         let folder = target.deletingLastPathComponent().appendingPathComponent(".butler-" + UUID().uuidString)
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: false,
                                    attributes: [.posixPermissions: 0o700])
-        } catch { throw UpgradeFailure("安装目录不可写，请将应用移到个人应用程序目录") }
+        } catch { throw UpgradeFailure(L("安装目录不可写，请将应用移到个人应用程序目录", "Read-only folder. Move the app to your Applications folder.")) }
         do {
             let files = [name, name + ".sha256", name + ".sig"]
             let tag = "v" + version
@@ -131,11 +131,11 @@ public enum AppUpdater {
             if !downloaded {
                 for file in files {
                     guard let url = URL(string: "https://github.com/\(repo)/releases/download/\(tag)/\(file)") else {
-                        throw UpgradeFailure("下载地址无效")
+                        throw UpgradeFailure(L("下载地址无效", "Invalid download URL."))
                     }
                     let (data, response) = try await URLSession.shared.data(from: url)
                     guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                        throw UpgradeFailure("下载失败，请检查网络和 GitHub CLI 登录状态")
+                        throw UpgradeFailure(L("下载失败，请检查网络和 GitHub CLI 登录状态", "Download failed. Check your connection and GitHub CLI login."))
                     }
                     try data.write(to: folder.appendingPathComponent(file), options: .atomic)
                 }
@@ -144,20 +144,20 @@ public enum AppUpdater {
             let data = try Data(contentsOf: archive)
             let hashes = try String(contentsOf: archive.appendingPathExtension("sha256"), encoding: .utf8)
             guard let hash = ReleaseVerifier.parseChecksum(in: hashes, matchingFileName: name) else {
-                throw UpgradeFailure("缺少对应的 SHA-256 校验值")
+                throw UpgradeFailure(L("缺少对应的 SHA-256 校验值", "Missing SHA-256 checksum."))
             }
             do {
                 try ReleaseVerifier.verifySHA256(archiveData: data, expectedHex: hash)
                 try ReleaseVerifier.verifyEd25519(archiveData: data,
                     signatureData: Data(contentsOf: archive.appendingPathExtension("sig")), publicKeyBase64: key)
-            } catch { throw UpgradeFailure("校验或签名不匹配，已停止更新") }
+            } catch { throw UpgradeFailure(L("校验或签名不匹配，已停止更新", "Checksum or signature mismatch. Update stopped.")) }
             let candidate = folder.appendingPathComponent("Claude Code 管家.app")
             guard try run("/usr/bin/ditto", ["-x", "-k", archive.path, folder.path]),
                   matches(candidate, version: version),
                   try run("/usr/bin/codesign", ["--verify", "--strict", "--deep", candidate.path]),
                   try run(candidate.appendingPathComponent("Contents/MacOS/ClaudeCodeButler").path,
                           ["--check-first-run"]) else {
-                throw UpgradeFailure("新版应用未通过安装前检查")
+                throw UpgradeFailure(L("新版应用未通过安装前检查", "New app failed preflight checks."))
             }
             return PreparedUpgrade(folder: folder, candidate: candidate, target: target,
                                    currentVersion: current, version: version)

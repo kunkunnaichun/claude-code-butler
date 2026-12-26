@@ -10,12 +10,14 @@ patterns = [
     rb'(?i)(?:ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|apiKey)["\s]*[:=]\s*["\x27]?[A-Za-z0-9_-]{16,}',
 ]
 allowed = {
+    'Contents/Resources/en.lproj/InfoPlist.strings',
+    'Contents/Resources/zh-Hans.lproj/InfoPlist.strings',
     'Contents/Resources/AppIcon.icns', 'Contents/Info.plist', 'Contents/MacOS/ClaudeCodeButler',
     'Contents/Resources/ThirdPartyNotices.txt',
     'Contents/Resources/default-models.json', 'Contents/_CodeSignature/CodeResources',
 }
 seasonal = {f'Contents/Resources/SeasonalIcons/{name}.png' for name in (
-    'Clawd-Christmas', 'Clawd-2027', 'Laba', 'SpringCleaning',
+    'Clawd-Classic', 'Clawd-Christmas', 'Clawd-2027', 'Laba', 'SpringCleaning',
     'LittleYearNorth', 'LittleYearSouth', 'WanderingEarth3', 'SleepIn', 'BackToWork',
     'Clawd-Spring', 'GodOfWealth', 'Valentine', 'Lantern',
 )}

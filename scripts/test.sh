@@ -17,4 +17,8 @@ if [ ! -d "/Applications/Xcode.app" ] && [ -d "$CLT_ROOT/Library/Developer/Frame
   )
 fi
 
-swift test --package-path "$ROOT" --scratch-path "$SCRATCH_DIR" "${EXTRA_FLAGS[@]}"
+# Visual captures share an app-wide language. Run them apart from Chinese fixtures.
+if [[ "${BUTLER_VISUAL_LANGUAGE:-}" == en && "$#" -eq 0 ]]; then
+  set -- --filter 'englishLabels|pricingCapture|renderPanels|studioWindow|previewPlans|detailScreens'
+fi
+swift test --package-path "$ROOT" --scratch-path "$SCRATCH_DIR" "${EXTRA_FLAGS[@]}" "$@"

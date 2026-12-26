@@ -31,7 +31,10 @@ public struct RouteDiscovery: Sendable {
     }
 
     public func loadRoutes(fileManager: FileManager = .default) -> [ResolvedRoute] {
-        let doc = routeStore.loadDocument()
+        loadRoutes(document: routeStore.loadDocument(), fileManager: fileManager)
+    }
+
+    public func loadRoutes(document doc: RouteStoreDocument, fileManager: FileManager = .default) -> [ResolvedRoute] {
         var orderedIDs: [String] = []
         var byID: [String: ResolvedRoute] = [:]
 

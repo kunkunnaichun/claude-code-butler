@@ -3,21 +3,47 @@ import ButlerCore
 import ButlerDesignSystem
 import SwiftUI
 
+enum DashboardMetrics {
+    static let width: CGFloat = 560
+    static let maximumHeight: CGFloat = 672
+
+    static func height(for content: CGFloat) -> CGFloat {
+        min(maximumHeight, max(320, content + 112))
+    }
+}
+
 struct SingleCapsuleLabel: View {
     let viewModel: ButlerViewModel
     let onOpen: () -> Void
-    @State private var hovering = false
-    @Environment(\.accessibilityReduceMotion) private var reduced
-
     private var statusText: String {
         if let status = viewModel.installProgress { return status }
         if let update = viewModel.availableUpdate {
-            return "新版本 v\(update.version)"
+            return L("新版本 v\(update.version)", "Update v\(update.version)")
         }
-        if viewModel.desktopSelected { return "桌面端" }
-        guard let usage = viewModel.claudeUsage else { return "查看用量" }
-        return "今天 \(usage.today.calls) 次"
+        if viewModel.desktopSelected { return L("桌面端", "Desktop") }
+        guard let usage = viewModel.claudeUsage else { return L("查看用量", "View usage") }
+        return L("今天 \(usage.today.calls) 次", "\(usage.today.calls) calls today")
     }
+
+    var body: some View {
+        CapsuleFace(title: L(viewModel.config.displayName, "Claude Code Butler"),
+                    statusText: statusText, hasUpdate: viewModel.availableUpdate != nil,
+                    edge: viewModel.panelEdge, style: viewModel.preferences.panelAppearance, onOpen: onOpen)
+            .task { await viewModel.refreshUsage() }
+    }
+}
+
+/// Pure presentation shared by the live capsule and the settings demonstration.
+struct CapsuleFace: View {
+    let title: String
+    let statusText: String
+    let hasUpdate: Bool
+    let edge: PanelEdge
+    let style: PanelAppearance
+    let onOpen: () -> Void
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.colorScheme) private var systemScheme
 
     var body: some View {
         Button(action: onOpen) {
@@ -27,18 +53,18 @@ struct SingleCapsuleLabel: View {
                     .rotationEffect(.degrees(hovering && !reduced ? 30 : 0))
                     .scaleEffect(hovering && !reduced ? 1.15 : 1)
                     .animation(reduced ? nil : LiquidMotion.settle, value: hovering)
-                Text(viewModel.config.displayName)
+                Text(title)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 Spacer(minLength: 5)
-                if viewModel.availableUpdate != nil {
+                if hasUpdate {
                     Circle().fill(Color.green).frame(width: 6, height: 6)
                 }
                 Text(statusText)
                     .font(.caption.weight(.medium))
                     .monospacedDigit()
                     .lineLimit(1)
-                Image(systemName: "chevron.down")
+                Image(systemName: edge.expandSymbol)
                     .font(.caption2.weight(.semibold))
             }
             .padding(.horizontal, 15)
@@ -46,10 +72,17 @@ struct SingleCapsuleLabel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .task {
-            await viewModel.refreshUsage()
+        .foregroundStyle(style == .paper ? Color.white : Color.primary)
+        .background {
+            if style == .graphite || style == .platinum || style == .aqua {
+                MacControlFace(pressed: hovering)
+            } else if style == .paper || style == .sequoia {
+                MacPanelBackdrop()
+            }
         }
+        .transformEnvironment(\.colorScheme) { if style.usesMacControls { $0 = style.scheme(system: systemScheme) } }
+        .environment(\.panelAppearance, style)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -60,6 +93,11 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     private let viewModel: ButlerViewModel
     private let statusItem: NSStatusItem
     private let panel: DismissiblePanel
+
+    func updateLanguage() {
+        panel.title = L(viewModel.config.displayName, "Claude Code Butler")
+    }
+
     private let panelSurface = NSView()
     private let contentStage = NSView()
     private let glassClip = NSView()
@@ -77,6 +115,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     private var dismissing = false
     private var wideReport = false
     private var transitioning = false
+    private var pendingCollapse = false
 
     private let menuOpenDuration: TimeInterval = 0.62
     private let menuCloseDuration: TimeInterval = 0.48
@@ -85,8 +124,8 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     private let capsuleSize = NSSize(width: 326, height: 40)
     private var measuredDashboardHeight: CGFloat?
     private var dashboardSize: NSSize {
-        let height = measuredDashboardHeight ?? (viewModel.desktopSelected ? 374 : 672)
-        return NSSize(width: 560, height: viewModel.showSettings ? 672 : height)
+        let height = measuredDashboardHeight ?? (viewModel.desktopSelected ? 374 : DashboardMetrics.maximumHeight)
+        return NSSize(width: DashboardMetrics.width, height: height)
     }
 
     init(viewModel: ButlerViewModel, statusItem: NSStatusItem) {
@@ -102,7 +141,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
         )
         super.init()
 
-        panel.title = viewModel.config.displayName
+        panel.title = L(viewModel.config.displayName, "Claude Code Butler")
         panel.delegate = self
         panel.onEscape = { [weak self] in self?.dismissOneLevel() }
         panel.isOpaque = false
@@ -138,21 +177,100 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
         currentContent = cap
     }
 
+    private var dockScreen: NSScreen?
+    private var dockClick: NSPoint?
+
+    private func useDock(_ enabled: Bool, point: NSPoint? = nil) {
+        dockClick = enabled ? point : nil
+        dockScreen = enabled ? (NSScreen.screens.first { screen in
+            point.map { screen.frame.contains($0) } ?? false
+        } ?? NSScreen.main) : nil
+        viewModel.panelEdge = .top
+        if let screen = dockScreen {
+            viewModel.panelEdge = DockAnchor(screen: screen.frame, visible: screen.visibleFrame, click: dockClick, preferred: PanelEdge.dockPreference).edge
+        }
+    }
+
     func showInitialCapsule() {
+        useDock(viewModel.preferences.entryLocation == .dock)
         showCapsule(animateEntrance: true)
     }
 
-    func toggle() {
-        if panel.isVisible && !dismissing {
+    func reconcileEntry() {
+        let mode = viewModel.preferences.entryLocation
+        if (mode == .menu && dockScreen != nil) || (mode == .dock && dockScreen == nil) {
+            useDock(mode == .dock)
+            reposition()
+        }
+    }
+
+    private func reposition() {
+        guard !transitioning, !dismissing, let (screen, anchor, _) = panelAnchor() else { return }
+        if menuFlight != nil { finishMenuMotion(opening: true) }
+        panel.setFrame(position(panel.frame.size, anchor: anchor, bounds: screen.visibleFrame), display: true)
+        menuGlass?.state.visible = panel.isVisible && dockScreen == nil
+    }
+
+    func toggle(fromDock: Bool = false, forceShow: Bool = false) {
+        guard !transitioning else {
+            if !forceShow { dismissOneLevel() }
+            return
+        }
+        let dock = fromDock || viewModel.preferences.entryLocation == .dock
+        if panel.isVisible && !dismissing && dock == (dockScreen != nil) && !forceShow {
             dismissOneLevel()
+            return
+        }
+        useDock(dock, point: dock ? NSEvent.mouseLocation : nil)
+        if panel.isVisible && !dismissing {
+            reposition()
+            panel.makeKeyAndOrderFront(nil)
         } else {
+            if menuFlight != nil { finishMenuMotion(opening: false) }
             showCapsule(animateEntrance: true)
         }
     }
 
-    func refreshCapsuleLabelIfCollapsed() {}
+    private var wasVisibleBeforeStudio = false
+
+    func suspendForStudio() {
+        pendingCollapse = false
+        wasVisibleBeforeStudio = wasVisibleBeforeStudio || panel.isVisible
+        viewModel.dashboardReady = false
+        if menuFlight != nil { finishMenuMotion(opening: true) }
+        panel.orderOut(nil)
+        menuGlass?.state.visible = false
+    }
+
+    func restoreAfterStudio() {
+        refreshCapsuleLabelIfCollapsed()
+        guard wasVisibleBeforeStudio else { return }
+        wasVisibleBeforeStudio = false
+        updateGlassTransmission()
+        menuGlass?.state.visible = dockScreen == nil
+        panel.makeKeyAndOrderFront(nil)
+        viewModel.dashboardReady = expanded && !transitioning
+    }
+
+    func expandForUpdate() {
+        if !panel.isVisible { showCapsule(animateEntrance: false) }
+        if !expanded { setExpanded(true) }
+    }
+
+    func refreshCapsuleLabelIfCollapsed() {
+        guard !expanded, !transitioning,
+              let shell = currentContent?.subviews.first as? ElasticCapsuleView else { return }
+        syncCapsuleStyle(shell)
+    }
+
+    private func syncCapsuleStyle(_ shell: ElasticCapsuleView) {
+        let glass = !viewModel.preferences.panelAppearance.usesMacControls
+        shell.material.alphaValue = glass ? 1 : 0
+        shell.setRimVisible(glass)
+    }
 
     func tearDown() {
+        pendingCollapse = false
         finishDragGlass()
         if let outsideClickMonitor {
             NSEvent.removeMonitor(outsideClickMonitor)
@@ -162,7 +280,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
 
     private func showCapsule(animateEntrance: Bool) {
         guard let (screen, anchor, hasMenuAnchor) = panelAnchor() else { return }
-        menuGlass?.state.visible = true
+        menuGlass?.state.visible = dockScreen == nil
         let shown = position(capsuleSize, anchor: anchor, bounds: screen.visibleFrame)
         if !animateEntrance || !hasMenuAnchor || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             if menuFlight != nil { finishMenuMotion(opening: true) }
@@ -186,15 +304,15 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     }
 
     private func dismissOneLevel() {
-        guard panel.isVisible, !dismissing, !transitioning else { return }
+        guard panel.isVisible, !dismissing else { return }
+        if transitioning {
+            setExpanded(false)
+            return
+        }
         finishDragGlass()
         if viewModel.activeSafeguards != nil {
             withAnimation(.spring(duration: 0.28, bounce: 0.12)) { viewModel.activeSafeguards = nil }
             setWide(false)
-            return
-        }
-        if viewModel.showSettings {
-            viewModel.showSettings = false
             return
         }
         if expanded {
@@ -202,11 +320,10 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
             return
         }
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-              let button = statusItem.button, let window = button.window else {
+              let (_, anchor, anchored) = panelAnchor(), anchored else {
             finishMenuMotion(opening: false)
             return
         }
-        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
         prepareMenuMotion(frame: panel.frame, anchor: anchor)
         animateMenu(opening: false)
     }
@@ -351,6 +468,11 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     }
 
     private func panelAnchor() -> (NSScreen, NSRect, Bool)? {
+        if let previous = dockScreen, let screen = NSScreen.screens.first(where: { $0 == previous }) ?? NSScreen.main {
+            let anchor = DockAnchor(screen: screen.frame, visible: screen.visibleFrame, click: dockClick, preferred: PanelEdge.dockPreference)
+            viewModel.panelEdge = anchor.edge
+            return (screen, anchor.rect, true)
+        }
         let button = statusItem.button
         guard let screen = button?.window?.screen ?? NSScreen.main else { return nil }
         if let button, let window = button.window {
@@ -364,9 +486,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     }
 
     private func position(_ size: NSSize, anchor: NSRect, bounds: NSRect) -> NSRect {
-        let x = min(max(anchor.midX - size.width / 2, bounds.minX + 8), bounds.maxX - size.width - 8)
-        let y = min(anchor.minY, bounds.maxY) - size.height - 8
-        return NSRect(origin: NSPoint(x: x, y: max(y, bounds.minY + 8)), size: size)
+        viewModel.panelEdge.frame(size: size, anchor: anchor, bounds: bounds)
     }
 
     private func configureGlassEdge(_ view: NSView, radius: CGFloat) {
@@ -395,6 +515,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
         label.frame = shell.bounds
         shell.addSubview(label)
         shell.installRim()
+        syncCapsuleStyle(shell)
         wrapper.addSubview(shell)
         return wrapper
     }
@@ -408,7 +529,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
                 onAppearanceChange: { [weak self] in self?.updateGlassTransmission() },
                 onDashboardHeight: { [weak self] height in
                     guard let self, self.expanded, !self.wideReport else { return }
-                    if let height { self.measuredDashboardHeight = min(672, max(320, height + 112)) }
+                    if let height { self.measuredDashboardHeight = DashboardMetrics.height(for: height) }
                     self.setWide(false)
                 }
             )
@@ -420,7 +541,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     }
 
     private func dragCapsule(_ source: ElasticCapsuleView, offset: CGVector) {
-        guard !transitioning, !dismissing, menuFlight == nil, !expanded, let stack = currentContent else { return }
+        guard !viewModel.preferences.panelAppearance.usesMacControls, !transitioning, !dismissing, menuFlight == nil, !expanded, let stack = currentContent else { return }
         if dragGlass?.source !== source {
             finishDragGlass()
             dragGlass = CapsuleDragGlass(in: contentStage, stack: stack, source: source, spacing: 6)
@@ -490,7 +611,11 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     }
 
     private func setExpanded(_ targetExpanded: Bool) {
-        guard targetExpanded != expanded, !dismissing, !transitioning,
+        if transitioning {
+            if !targetExpanded && expanded && panel.isVisible { pendingCollapse = true }
+            return
+        }
+        guard targetExpanded != expanded, !dismissing,
               let (screen, anchor, _) = panelAnchor() else { return }
         finishDragGlass()
         if menuFlight != nil { finishMenuMotion(opening: true) }
@@ -498,7 +623,6 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
         if !targetExpanded {
             wideReport = false
             viewModel.activeSafeguards = nil
-            viewModel.showSettings = false
         }
 
         let targetSize: NSSize
@@ -555,7 +679,7 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
 
         next.alphaValue = landingCapsule == nil ? 0 : 1
         landingCapsule?.alphaValue = 0
-        let placement = place(next, size: targetSize, top: targetFrame.maxY - envelope.maxY, x: targetFrame.midX - envelope.midX)
+        let placement = place(next, size: targetSize, top: envelope.maxY - targetFrame.maxY, x: targetFrame.midX - envelope.midX)
         contentPlacement = placement
 
         CATransaction.setCompletionBlock { [weak self] in
@@ -574,7 +698,14 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
                 self.contentStage.layoutSubtreeIfNeeded()
                 CATransaction.commit()
                 self.transitioning = false
-                self.viewModel.dashboardReady = targetExpanded
+                if self.pendingCollapse {
+                    self.pendingCollapse = false
+                    if targetExpanded && self.panel.isVisible {
+                        self.setExpanded(false)
+                        return
+                    }
+                }
+                self.viewModel.dashboardReady = targetExpanded && self.panel.isVisible
                 if targetExpanded { self.setWide(false) }
             }
         }
@@ -618,7 +749,9 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
     }
 
     private func updateGlassTransmission() {
-        expandedGlass?.material.alphaValue = wideReport ? 1 : viewModel.preferences.panelAppearance.materialOpacity
+        expandedGlass?.highlight.isHidden = viewModel.preferences.panelAppearance.usesMacControls
+        let style = viewModel.preferences.panelAppearance
+        expandedGlass?.material.alphaValue = wideReport && !style.usesMacControls ? 1 : style.materialOpacity
     }
 
     private func animateFrostedHeader(expanding: Bool) {
@@ -636,9 +769,11 @@ final class CapsuleWindowController: NSObject, NSWindowDelegate {
 
     private func returnExpandedGlass(to capsule: ElasticCapsuleView?) {
         guard let expandedGlass else { return }
+        expandedGlass.highlight.isHidden = false
         expandedGlass.material.alphaValue = 1
         expandedGlass.detach()
         capsule?.receiveGlass(expandedGlass)
+        if let capsule { syncCapsuleStyle(capsule) }
         self.expandedGlass = nil
     }
 

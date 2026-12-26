@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 2,
+  "name": "月港 · 总览",
+  "author": "Butler",
+  "base": "liquid",
+  "tint": "#173652",
+  "accent": "#8FD6F8",
+  "strength": 58,
+  "radius": 18,
+  "border": 24,
+  "texture": "plain",
+  "layout": {
+    "terminal": [
+      "usage",
+      "quota",
+      "models",
+      "sessions",
+      "routes"
+    ],
+    "desktop": [
+      "quota",
+      "controls",
+      "routes"
+    ],
+    "paired": true,
+    "gap": 8,
+    "native": false
+  }
+}

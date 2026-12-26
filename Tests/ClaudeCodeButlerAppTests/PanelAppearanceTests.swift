@@ -37,7 +37,7 @@ struct PanelAppearanceTests {
         #expect(model.preferences.panelAppearance == .liquid)
         model.preferences.modelPickerStyle = "modern"
         model.preferences.sessionLabels = ["session": "Work"]
-        for appearance in [PanelAppearance.classic, .liquid] {
+        for appearance in PanelAppearance.allCases {
             model.preferences.panelAppearance = appearance
             for desktop in [true, false] {
                 model.preferences.useDesktop = desktop

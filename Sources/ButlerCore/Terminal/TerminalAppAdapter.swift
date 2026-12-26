@@ -17,11 +17,14 @@ public enum LocalProcessRunner {
         }.value
     }
 
-    public static func capture(_ executable: String, _ arguments: [String], timeout: TimeInterval = 10) -> String? {
+    public static func capture(_ executable: String, _ arguments: [String], timeout: TimeInterval = 10,
+                               acceptedCodes: Set<Int32> = [0], directory: URL? = nil) -> String? {
         let process = Process()
+        guard !Task.isCancelled else { return nil }
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        process.currentDirectoryURL = directory
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
@@ -30,30 +33,38 @@ public enum LocalProcessRunner {
         process.terminationHandler = { _ in done.signal() }
         do { try process.run() } catch { return nil }
 
-        final class OutputBox: @unchecked Sendable {
-            var data = Data()
-        }
-        let box = OutputBox()
-        let group = DispatchGroup()
-        group.enter()
-        DispatchQueue.global(qos: .utility).async {
-            box.data = output.fileHandleForReading.readDataToEndOfFile()
-            group.leave()
-        }
-
-        if done.wait(timeout: .now() + timeout) == .timedOut {
-            process.terminate()
-            _ = done.wait(timeout: .now() + 1)
-            group.wait()
+        // Descendants can keep stdout open after the helper exits.
+        let deadline = DispatchTime.now() + timeout
+        defer {
             try? output.fileHandleForReading.close()
+            if process.isRunning { process.terminate() }
+        }
+        var descriptor = pollfd(fd: output.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 32768)
+        while true {
+            let now = DispatchTime.now()
+            guard !Task.isCancelled, now < deadline else { return nil }
+            let remaining = deadline.uptimeNanoseconds - now.uptimeNanoseconds
+            let ready = poll(&descriptor, 1, Int32(min(100, remaining / 1_000_000 + 1)))
+            if ready == 0 { continue }
+            if ready < 0 && errno == EINTR { continue }
+            guard ready > 0 else { return nil }
+            let count = Darwin.read(descriptor.fd, &buffer, buffer.count)
+            if count < 0 && errno == EINTR { continue }
+            guard count >= 0 else { return nil }
+            if count == 0 { break }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+        // A helper may close stdout before it exits. Keep that wait cancellable too.
+        while done.wait(timeout: min(deadline, .now() + .milliseconds(100))) == .timedOut {
+            guard !Task.isCancelled, DispatchTime.now() < deadline else { return nil }
+        }
+        guard !Task.isCancelled else { return nil }
+        guard process.terminationReason == .exit && acceptedCodes.contains(process.terminationStatus) else {
             return nil
         }
-        group.wait()
-        try? output.fileHandleForReading.close()
-        guard process.terminationReason == .exit && process.terminationStatus == 0 else {
-            return nil
-        }
-        return String(data: box.data, encoding: .utf8)
+        return String(data: data, encoding: .utf8)
     }
 }
 
@@ -79,9 +90,9 @@ public struct TerminalAppAdapter: TerminalAdapter {
         let terminalPIDs = await MainActor.run {
             Set(NSRunningApplication.runningApplications(withBundleIdentifier: adapterID).map(\.processIdentifier))
         }
-        guard !terminalPIDs.isEmpty else { return [] }
+        guard !Task.isCancelled, !terminalPIDs.isEmpty else { return [] }
 
-        return await Task.detached(priority: .utility) {
+        let scan = Task.detached(priority: .utility) { () -> [TerminalSessionInfo] in
             guard let listing = LocalProcessRunner.capture("/bin/ps", ["-ww", "-axo", "pid=,ppid=,tty=,comm="]) else {
                 return []
             }
@@ -113,7 +124,12 @@ public struct TerminalAppAdapter: TerminalAdapter {
                 )
             }
             .sorted { $0.ttyDevice < $1.ttyDevice }
-        }.value
+        }
+        return await withTaskCancellationHandler {
+            await scan.value
+        } onCancel: {
+            scan.cancel()
+        }
     }
 
     public func focusSession(_ session: TerminalSessionInfo) async -> Bool {

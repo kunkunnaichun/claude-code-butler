@@ -1,3 +1,4 @@
+import ButlerCore
 import SwiftUI
 import ButlerDesignSystem
 
@@ -18,10 +19,10 @@ struct DesktopGlassTools: View {
         }
         var title: String {
             switch self {
-            case .account: "官方登录"
-            case .restore: "恢复原配置"
-            case .refresh: "刷新状态"
-            case .more: "更多操作"
+            case .account: L("官方登录", "Official account")
+            case .restore: L("恢复原配置", "Restore profile")
+            case .refresh: L("刷新状态", "Refresh")
+            case .more: L("更多操作", "More")
             }
         }
     }
@@ -221,12 +222,14 @@ private struct LiquidDeck: View, Animatable {
                         .accessibilityHidden(true)
                 }
             }
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.70), radius: 1.5, y: 0.6)
+            .foregroundStyle(appearance.usesMacControls ? Color.primary : .white)
+            .shadow(color: .black.opacity(appearance.usesMacControls ? 0 : 0.70), radius: 1.5, y: 0.6)
             .frame(width: rect.width, height: rect.height)
             .clipShape(Capsule())
             .background {
-                if appearance == .classic {
+                if appearance.usesMacControls {
+                    MacControlFace(pressed: pressed == tool)
+                } else if appearance == .classic {
                     let tint = ThemePalette.default.tileGlassTint(hovering: active == tool)
                     Capsule().fill(opaque ? ThemePalette.default.espresso : .clear)
                         .glassEffect(opaque ? .identity : .clear.tint(tint), in: .capsule)
@@ -247,8 +250,8 @@ private struct LiquidDeck: View, Animatable {
         .allowsHitTesting(opacity >= 0.98)
         .opacity(opacity * (tool == .account && !readable ? 0.48 : 1))
         .accessibilityHidden(opacity < 0.98)
-        .accessibilityLabel(close ? "收起操作" : tool.title)
-        .help(close ? "收起操作" : tool.title)
+        .accessibilityLabel(close ? L("收起操作", "Less") : tool.title)
+        .help(close ? L("收起操作", "Less") : tool.title)
         .onHover { inside in
             if inside && enabled && opacity >= 0.98 { hovered = tool }
             else if hovered == tool { hovered = nil }

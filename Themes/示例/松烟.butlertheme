@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "松烟",
+  "author": "Butler",
+  "base": "classic",
+  "tint": "#163D37",
+  "accent": "#A8DAB3",
+  "strength": 55,
+  "radius": 11,
+  "border": 18,
+  "texture": "stripes"
+}

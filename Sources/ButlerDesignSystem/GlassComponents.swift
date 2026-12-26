@@ -75,7 +75,20 @@ public struct GlassControlButtonStyle: ButtonStyle {
         Self(contentPadding: EdgeInsets(top: 5, leading: 11, bottom: 5, trailing: 11))
     }
 
-    public func makeBody(configuration: Configuration) -> some View {
+    @Environment(\.panelAppearance) private var appearance
+
+    @ViewBuilder public func makeBody(configuration: Configuration) -> some View {
+        if appearance.usesMacControls {
+            configuration.label
+                .padding(contentPadding ?? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                .background { MacControlFace(pressed: configuration.isPressed) }
+                .contentShape(Rectangle())
+        } else {
+            glassBody(configuration)
+        }
+    }
+
+    @ViewBuilder private func glassBody(_ configuration: Configuration) -> some View {
         let pressed = isEnabled && configuration.isPressed
         let pointer = isEnabled ? hoverLocation : nil
         let activeHover = pointer != nil
@@ -149,6 +162,10 @@ private struct ButlerCardBackingModifier: ViewModifier {
         Group {
             if !active {
                 content
+            } else if let finish = theme.finish {
+                content.background { MaterialCard(style: appearance, finish: finish) }
+            } else if appearance.usesMacControls {
+                content.background { MacCard(style: appearance).allowsHitTesting(false) }
             } else if opaque {
                 content.background(theme.espresso, in: shape)
             } else if liquid && !fusing {
@@ -158,7 +175,7 @@ private struct ButlerCardBackingModifier: ViewModifier {
             }
         }
         .overlay {
-            if active && borderOpacity > 0.01 {
+            if active && theme.finish == nil && !appearance.usesMacControls && borderOpacity > 0.01 {
                 shape.strokeBorder(
                     LinearGradient(
                         stops: [
@@ -229,7 +246,7 @@ public extension View {
         padding(isGlassActive ? 12 : 4)
             .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
             .foregroundStyle(theme.primaryText)
-            .environment(\.colorScheme, .dark)
+            .transformEnvironment(\.colorScheme) { if !theme.macControls { $0 = .dark } }
             .modifier(ButlerCardBackingModifier(
                 theme: theme, classicTint: tint ?? theme.cardTint,
                 active: isGlassActive, fusing: fusing,

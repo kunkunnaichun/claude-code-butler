@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "紫电",
+  "author": "Butler",
+  "base": "graphite",
+  "tint": "#352355",
+  "accent": "#DBBBFF",
+  "strength": 61,
+  "radius": 14,
+  "border": 28,
+  "texture": "dots"
+}

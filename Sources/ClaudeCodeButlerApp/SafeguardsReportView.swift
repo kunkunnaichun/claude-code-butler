@@ -10,14 +10,17 @@ struct SafeguardsReportView: View {
     @State private var expandedRowID: String?
     @State private var featuredIndex: Int = 0
 
-    private let ink = Color(red: 0.078, green: 0.078, blue: 0.075)
-    private let canvas = Color(red: 0.961, green: 0.953, blue: 0.933)
-    private let card = Color(red: 0.988, green: 0.984, blue: 0.973)
-    private let expandedSand = Color(red: 0.910, green: 0.894, blue: 0.855)
-    private let sandPill = Color(red: 0.906, green: 0.890, blue: 0.851)
-    private let divider = Color(red: 0.847, green: 0.824, blue: 0.780)
-    private let terracotta = Color(red: 0.851, green: 0.467, blue: 0.341)
-    private let blue = Color(red: 0.141, green: 0.388, blue: 0.851)
+    @Environment(\.panelAppearance) private var detailStyle
+    @Environment(\.colorScheme) private var detailScheme
+    private var colors: DetailPalette { DetailPalette(detailStyle, detailScheme) }
+    private var ink: Color { !detailStyle.usesMacControls ? Color(red: 0.078, green: 0.078, blue: 0.075) : colors.ink }
+    private var canvas: Color { !detailStyle.usesMacControls ? Color(red: 0.961, green: 0.953, blue: 0.933) : colors.canvas }
+    private var card: Color { !detailStyle.usesMacControls ? Color(red: 0.988, green: 0.984, blue: 0.973) : colors.card }
+    private var expandedSand: Color { !detailStyle.usesMacControls ? Color(red: 0.910, green: 0.894, blue: 0.855) : ink.opacity(0.08) }
+    private var sandPill: Color { !detailStyle.usesMacControls ? Color(red: 0.906, green: 0.890, blue: 0.851) : ink.opacity(0.10) }
+    private var divider: Color { !detailStyle.usesMacControls ? Color(red: 0.847, green: 0.824, blue: 0.780) : ink.opacity(0.16) }
+    private var terracotta: Color { !detailStyle.usesMacControls ? Color(red: 0.851, green: 0.467, blue: 0.341) : colors.accent }
+    private var blue: Color { !detailStyle.usesMacControls ? Color(red: 0.141, green: 0.388, blue: 0.851) : colors.accent }
 
     private struct TableEntry: Identifiable {
         let id: String
@@ -44,9 +47,9 @@ struct SafeguardsReportView: View {
             let errs = route.modelErrors.sorted { $0.key < $1.key }.map { (ModelCatalog.formatDisplayName($0.key), $0.value) }
             list.append(TableEntry(
                 id: "ban:\(route.id)", title: route.name, host: route.host,
-                summary: ban?.detail ?? "当前条件受限",
-                detail: "\(ban?.detail ?? "当前条件受限")。该站点共返回 \(route.supportedModels.count) 个可用模型\(route.supports1M ? "，支持 1M 上下文" : "，暂不支持 1M 上下文")。",
-                category: "Safeguards", tagLabel: ban?.badge ?? "受限", isRestricted: true,
+                summary: ban?.detail ?? L("当前条件受限", "Restricted"),
+                detail: L("\(ban?.detail ?? "当前条件受限")。该站点共返回 \(route.supportedModels.count) 个可用模型\(route.supports1M ? "，支持 1M 上下文" : "，暂不支持 1M 上下文")。", "\(ban?.detail ?? "Restricted"). Models: \(route.supportedModels.count)\(route.supports1M ? " · 1M supported" : " · No 1M")"),
+                category: "Safeguards", tagLabel: ban?.badge ?? L("受限", "Limited"), isRestricted: true,
                 topUpURL: route.topUpURL, modelErrors: errs,
                 supportedCount: route.supportedModels.count, supports1M: route.supports1M
             ))
@@ -55,9 +58,9 @@ struct SafeguardsReportView: View {
             let errs = route.modelErrors.sorted { $0.key < $1.key }.map { (ModelCatalog.formatDisplayName($0.key), $0.value) }
             list.append(TableEntry(
                 id: "ok:\(route.id)", title: route.name, host: route.host,
-                summary: "支持 \(route.supportedModels.count) 个模型\(route.supports1M ? " · 含 1M 上下文" : " · 无 1M")",
-                detail: "已通过被动只读探针（GET /v1/models）校验，当前模型及路由可正常启动会话。",
-                category: "Active", tagLabel: "可用", isRestricted: false,
+                summary: L("支持 \(route.supportedModels.count) 个模型\(route.supports1M ? " · 含 1M 上下文" : " · 无 1M")", "Models: \(route.supportedModels.count)\(route.supports1M ? " · 1M supported" : " · No 1M")"),
+                detail: L("已通过被动只读探针（GET /v1/models）校验，当前模型及路由可正常启动会话。", "Read-only GET /v1/models passed. Ready to start a session."),
+                category: "Active", tagLabel: L("可用", "Available"), isRestricted: false,
                 topUpURL: route.topUpURL, modelErrors: errs,
                 supportedCount: route.supportedModels.count, supports1M: route.supports1M
             ))
@@ -65,9 +68,9 @@ struct SafeguardsReportView: View {
         for item in payload.removed {
             list.append(TableEntry(
                 id: "rm:\(item.id)", title: item.name, host: item.host,
-                summary: item.reason,
-                detail: "探针检测失败：\(item.reason)。已自动从可用列表隔离，防止终端启动报错。",
-                category: "Disrupted", tagLabel: "已剔除", isRestricted: true,
+                summary: routeMessage(item.reason) + (item.check?.milliseconds.map { " · \($0) ms" } ?? ""),
+                detail: L("探针检测失败：\(item.reason)。已自动从可用列表隔离，防止终端启动报错。", "Check failed: \(routeMessage(item.reason)). Removed to prevent launch errors.") + (item.check.map { "\n" + $0.datedStatus } ?? ""),
+                category: "Disrupted", tagLabel: L("已剔除", "Removed"), isRestricted: true,
                 topUpURL: "https://\(item.host)", modelErrors: [],
                 supportedCount: 0, supports1M: false
             ))
@@ -78,12 +81,12 @@ struct SafeguardsReportView: View {
     private var workflowSteps: [(title: String, detail: String)] {
         let total = payload.routes.count + payload.removed.count
         return [
-            ("Detect", "通过只读 GET /v1/models 轮询全部 \(total) 条路线状态与模型接口。"),
-            ("Investigate", "逐站核验实际支持的模型清单与 1M 上下文窗口声明。"),
-            ("Attribute", "定位欠费、连接超时、无可用渠道或模型受限的具体站点。"),
-            ("Disrupt", "自动剔除 \(payload.removed.count) 条失效站，拦截 \(restrictedRoutes.count) 条受限路线。"),
-            ("Strengthen", "主面板将受限路线翻转为「已暂停」封印，防止终端误调用。"),
-            ("Share", "在此汇总详细封禁原因与 \(healthyRoutes.count) 条健康可用路线。")
+            ("Detect", L("通过只读 GET /v1/models 轮询全部 \(total) 条路线状态与模型接口。", "Check \(total) routes with read-only GET /v1/models requests.")),
+            ("Investigate", L("逐站核验实际支持的模型清单与 1M 上下文窗口声明。", "Verify each provider’s models and 1M context support.")),
+            ("Attribute", L("定位欠费、连接超时、无可用渠道或模型受限的具体站点。", "Identify billing, timeout, channel and model issues.")),
+            ("Disrupt", L("自动剔除 \(payload.removed.count) 条失效站，拦截 \(restrictedRoutes.count) 条受限路线。", "Removed \(payload.removed.count) invalid routes and blocked \(restrictedRoutes.count) restricted routes.")),
+            ("Strengthen", L("主面板将受限路线翻转为「已暂停」封印，防止终端误调用。", "Pause restricted routes to prevent accidental use.")),
+            ("Share", L("在此汇总详细封禁原因与 \(healthyRoutes.count) 条健康可用路线。", "Review block reasons and \(healthyRoutes.count) healthy routes."))
         ]
     }
 
@@ -104,7 +107,7 @@ struct SafeguardsReportView: View {
                 Button(action: close) {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.left").font(.system(size: 10, weight: .semibold))
-                        Text("返回").font(FontPalette.sans(size: 11, medium: true))
+                        Text(L("返回", "Back")).font(FontPalette.sans(size: 11, medium: true))
                     }
                     .foregroundStyle(ink)
                     .padding(.horizontal, 10).padding(.vertical, 4.5)
@@ -119,7 +122,7 @@ struct SafeguardsReportView: View {
                 Image(systemName: "asterisk").font(.system(size: 16, weight: .bold)).foregroundStyle(terracotta)
                 Spacer()
                 navPill(payload.enable1M ? "\(payload.selectedModelLabel) · 1M" : payload.selectedModelLabel, hasChevron: true)
-                navPill("可用 \(healthyRoutes.count)/\(payload.routes.count + payload.removed.count)")
+                navPill(L("可用 \(healthyRoutes.count)/\(payload.routes.count + payload.removed.count)", "Ready \(healthyRoutes.count)/\(payload.routes.count + payload.removed.count)"))
             }
 
             HStack(alignment: .top, spacing: 28) {
@@ -129,7 +132,7 @@ struct SafeguardsReportView: View {
                     .foregroundStyle(ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                Text("路线风控持续探测各 Claude 中转站的实际模型清单与 1M 上下文限制，并与 Safeguards 规则联动拦截欠费、超时或受限渠道，实时公开每一条路线的封禁与剔除明细。")
+                Text(L("路线风控持续探测各 Claude 中转站的实际模型清单与 1M 上下文限制，并与 Safeguards 规则联动拦截欠费、超时或受限渠道，实时公开每一条路线的封禁与剔除明细。", "Safeguards checks models and 1M support, then pauses routes with billing issues, timeouts or restrictions. Review the reasons below."))
                     .font(FontPalette.serif(size: 14, display: false, medium: false))
                     .foregroundStyle(ink.opacity(0.88))
                     .lineSpacing(3.5)
@@ -243,7 +246,7 @@ struct SafeguardsReportView: View {
                                 Button {
                                     withAnimation(.spring(duration: 0.25, bounce: 0.12)) { expandedRowID = "" }
                                 } label: {
-                                    Image(systemName: "xmark").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(.white)
+                                    Image(systemName: "xmark").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(colors.inverse)
                                         .frame(width: 28, height: 18).background(ink, in: Capsule())
                                 }
                                 .buttonStyle(.plain).frame(width: 34, alignment: .trailing)
@@ -256,11 +259,11 @@ struct SafeguardsReportView: View {
                                         subCard(
                                             tag: entry.category,
                                             subtitle: entry.supports1M ? "1M Context" : "Standard",
-                                            title: entry.supportedCount > 0 ? "已开放 \(entry.supportedCount) 个可用模型" : entry.summary
+                                            title: entry.supportedCount > 0 ? L("已开放 \(entry.supportedCount) 个可用模型", "Available models: \(entry.supportedCount)") : entry.summary
                                         )
                                     } else {
                                         ForEach(entry.modelErrors.prefix(3), id: \.model) { err in
-                                            subCard(tag: "受限模型", subtitle: err.model, title: err.reason)
+                                            subCard(tag: L("受限模型", "Restricted models"), subtitle: err.model, title: routeMessage(err.reason))
                                         }
                                     }
                                     if let urlStr = entry.topUpURL, let url = URL(string: urlStr) {
@@ -270,7 +273,7 @@ struct SafeguardsReportView: View {
                                                     Text("Console").font(FontPalette.sans(size: 10, medium: true)).foregroundStyle(ink.opacity(0.56))
                                                     Text(entry.host).font(FontPalette.mono(size: 9.5)).foregroundStyle(ink.opacity(0.45)).lineLimit(1)
                                                 }
-                                                Text("前往站点控制台 ↗").font(FontPalette.sans(size: 11.5, medium: true)).foregroundStyle(blue)
+                                                Text(L("前往站点控制台 ↗", "Provider console ↗")).font(FontPalette.sans(size: 11.5, medium: true)).foregroundStyle(blue)
                                             }
                                             .frame(maxWidth: .infinity, alignment: .leading).padding(10)
                                             .background(card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -306,7 +309,7 @@ struct SafeguardsReportView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(canvas, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.black.opacity(0.10), lineWidth: 0.65).allowsHitTesting(false))
-        .environment(\.colorScheme, .light)
+        .environment(\.colorScheme, colors.scheme)
     }
 
     private func navPill(_ label: String, hasChevron: Bool = false) -> some View {

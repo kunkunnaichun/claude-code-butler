@@ -21,9 +21,10 @@ let package = Package(
                 .linkedLibrary("sqlite3")
             ]
         ),
+        .target(name: "AquaForge"),
         .target(
             name: "ButlerDesignSystem",
-            dependencies: ["ButlerCore"]
+            dependencies: ["ButlerCore", "AquaForge"]
         ),
         .executableTarget(
             name: "ClaudeCodeButlerApp",
